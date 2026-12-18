@@ -1,0 +1,54 @@
+"""Local-only sample content matching the Stitch reference screens."""
+
+PROJECTS = [
+    {"name": "Bibliothèque Universitaire ISI", "status": "En cours", "description": "Gestion des ouvrages, emprunts étudiants et pénalités de retard.", "progress": 75, "date": "16 déc. 2026"},
+    {"name": "Suivi des Stages L3", "status": "Terminé", "description": "Dépôt de conventions, suivi tuteur entreprise et soutenances.", "progress": 100, "date": "08 déc. 2026"},
+    {"name": "Suivi des Absences Campus", "status": "En cours", "description": "Pointage numérique des séances et notifications aux étudiants.", "progress": 40, "date": "05 déc. 2026"},
+    {"name": "Gestion des salles ISI", "status": "Terminé", "description": "Réservation des salles et suivi de leur occupation.", "progress": 100, "date": "28 nov. 2026"},
+    {"name": "Portail des étudiants", "status": "Terminé", "description": "Centralisation des informations et services académiques.", "progress": 100, "date": "17 nov. 2026"},
+    {"name": "Inventaire du laboratoire", "status": "Terminé", "description": "Suivi des équipements informatiques du campus.", "progress": 100, "date": "02 nov. 2026"},
+]
+
+ACTIVITIES = [
+    ("Script SQL produit pour Bibliothèque ISI", "Aujourd'hui, 14:12", "Générateur SQL"),
+    ("Modèle de données généré (4 tables)", "Aujourd'hui, 13:55", "Modèle de données"),
+    ("12 fonctionnalités mises à jour", "Hier, 17:40", "Fonctionnalités"),
+    ("Cahier des charges généré", "14 déc. 2026", "Cahier des charges"),
+]
+
+FEATURES = [
+    {"name": "Recherche et réservation d'ouvrages", "status": "Validée", "description": "Permet aux étudiants de consulter la disponibilité en temps réel et de réserver un exemplaire.", "actor": "Étudiant", "priority": "Haute"},
+    {"name": "Enregistrement des prêts et retours", "status": "À développer", "description": "Contrôle automatique du quota (3 livres max) et calcul de la date de retour à 14 jours.", "actor": "Bibliothécaire", "priority": "Haute"},
+    {"name": "Gestion des pénalités de retard", "status": "À confirmer", "description": "Suspension temporaire du compte étudiant et notification automatique après dépassement.", "actor": "Administrateur", "priority": "Moyenne"},
+    {"name": "Export des statistiques mensuelles", "status": "Terminée", "description": "Génération de rapports d'ouvrages les plus consultés par filière du Groupe ISI.", "actor": "Administrateur", "priority": "Basse"},
+]
+
+SQL = """-- Script généré par DEVX (MindCraft · Groupe ISI Dakar)
+CREATE TABLE etudiants (
+  id_etudiant SERIAL PRIMARY KEY,
+  matricule VARCHAR(20) UNIQUE NOT NULL,
+  nom_complet VARCHAR(120) NOT NULL,
+  filiere VARCHAR(60) NOT NULL
+);
+
+CREATE TABLE ouvrages (
+  id_ouvrage SERIAL PRIMARY KEY,
+  isbn VARCHAR(20) UNIQUE NOT NULL,
+  titre VARCHAR(180) NOT NULL,
+  auteur VARCHAR(120) NOT NULL
+);
+
+CREATE TABLE exemplaires (
+  id_exemplaire SERIAL PRIMARY KEY,
+  id_ouvrage INT NOT NULL REFERENCES ouvrages(id_ouvrage),
+  code_barre VARCHAR(30) UNIQUE NOT NULL,
+  statut VARCHAR(20) DEFAULT 'DISPONIBLE'
+);
+
+CREATE TABLE emprunts (
+  id_emprunt SERIAL PRIMARY KEY,
+  id_etudiant INT NOT NULL REFERENCES etudiants(id_etudiant),
+  id_exemplaire INT NOT NULL REFERENCES exemplaires(id_exemplaire),
+  date_retour_prevue DATE NOT NULL
+);"""
+

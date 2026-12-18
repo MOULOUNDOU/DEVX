@@ -1,0 +1,54 @@
+import streamlit as st
+
+from components.layout import render_shell
+from components.ui import html
+
+@st.dialog("Changer l’avatar")
+def _avatar_dialog() -> None:
+    uploaded = st.file_uploader("Choisir une image de profil", type=["png", "jpg", "jpeg"], key="profile_avatar_upload")
+    if uploaded:
+        st.image(uploaded, caption="Aperçu de l’avatar", alt="Aperçu de la nouvelle image de profil", width=120)
+        if st.button("Valider l’avatar", type="primary", key="save_avatar_upload", width="stretch"):
+            st.session_state["avatar_updated"] = True
+            st.rerun()
+
+
+def render() -> None:
+    render_shell("profile", "Profil utilisateur", "Moussa Diop · moussa.diop@example.org · L3 Génie Logiciel", "Profil académique")
+    if st.session_state.pop("avatar_updated", False):
+        st.toast("Avatar mis à jour pour cette session de démonstration.")
+    with st.container(border=True, key="profile_summary"):
+        avatar_col, details_col, action_col = st.columns([.42, 3, 1.05], vertical_alignment="center")
+        with avatar_col:
+            html('<div class="devx-profile-avatar">MD</div>')
+        with details_col:
+            html('<div class="devx-card-title devx-profile-name">Moussa Diop</div><div class="devx-card-copy">moussa.diop@example.org · L3 Génie Logiciel</div>')
+        with action_col:
+            if st.button("Changer l’avatar", key="toggle_avatar_upload", width="stretch"):
+                _avatar_dialog()
+    with st.container(border=True, key="profile_form_card"):
+        st.markdown("### Informations personnelles")
+        with st.form("profile_form"):
+            first_col, last_col = st.columns(2, gap="medium")
+            with first_col:
+                first = st.text_input("Prénom", value=st.session_state.get("profile_first", "Moussa"))
+            with last_col:
+                last = st.text_input("Nom", value=st.session_state.get("profile_last", "Diop"))
+            email = st.text_input("Adresse e-mail", value=st.session_state.get("profile_email", "moussa.diop@example.org"))
+            school_col, track_col, level_col = st.columns(3, gap="medium")
+            with school_col:
+                st.text_input("Établissement", value="Groupe ISI Dakar", disabled=True)
+            with track_col:
+                st.text_input("Filière", value="Génie Logiciel", disabled=True)
+            with level_col:
+                st.text_input("Niveau d’études", value="Licence 3", disabled=True)
+            submitted = st.form_submit_button("Enregistrer les modifications", type="primary")
+        if submitted:
+            if not first.strip() or not last.strip() or "@" not in email:
+                st.error("Vérifiez le prénom, le nom et l’adresse e-mail.")
+            else:
+                st.session_state.update(profile_first=first, profile_last=last, profile_email=email)
+                st.toast("Profil mis à jour pour cette session de démonstration.")
+
+render()
+

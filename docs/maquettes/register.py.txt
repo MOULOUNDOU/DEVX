@@ -1,0 +1,65 @@
+import streamlit as st
+
+from components.branding import devx_logo_image
+from components.layout import _page_refs
+from components.ui import html, notice
+
+
+def render() -> None:
+    html('<div class="devx-auth-page"></div>')
+    left, right = st.columns([0.82, 1.18], gap=None, vertical_alignment="center")
+    with left:
+        html(
+            '<div class="devx-auth-visual">'
+            '<div><div class="devx-auth-brand">'
+            f'{devx_logo_image("devx-auth-logo-img", "DEVX — Software Design Agent", variant="dark")}'
+            '<div class="devx-auth-subtitle">MindCraft · Groupe ISI Dakar</div></div>'
+            '<div class="devx-auth-pitch"><h1>Créez votre espace de conception logicielle.</h1>'
+            '<p>Rejoignez la plateforme DEVX du Groupe ISI Dakar pour structurer vos projets informatiques et générer vos livrables techniques.</p>'
+            '<div class="devx-auth-feature-list">'
+            '<div class="devx-auth-feature">✓ &nbsp; Validation instantanée des champs académiques</div>'
+            '<div class="devx-auth-feature">♧ &nbsp; Accès immédiat à l’Assistant IA et aux modèles SQL</div>'
+            '</div></div></div>'
+            '<div class="devx-auth-foot"><span>Plateforme académique · Génie Logiciel</span><span>v1.0</span></div>'
+            '</div>'
+        )
+    with right:
+        with st.container(key="auth_panel"):
+            html(
+                f'<div class="devx-auth-card-brand">{devx_logo_image("devx-auth-card-logo", "", variant="light")}</div>'
+                '<h1>Créer un compte DEVX</h1><div class="devx-subtitle">Renseignez vos informations académiques pour démarrer.</div>'
+            )
+            notice("Tous les champs marqués sont requis pour activer votre compte étudiant.", "warning")
+            with st.form("register_form"):
+                first_col, last_col = st.columns(2, gap="medium")
+                first = first_col.text_input("Prénom", value="Awa", key="register_first")
+                last = last_col.text_input("Nom", value="Ndiaye", key="register_last")
+                email = st.text_input("Adresse e-mail", value="awa.ndiaye@example.org", key="register_email")
+                school, field_col, level_col = st.columns([1.0, 1.08, 1.02], gap="small")
+                school_name = school.text_input("Établissement", value="Groupe ISI Dakar", key="register_school")
+                field = field_col.selectbox("Filière", ["Génie Logiciel", "IA & Big Data", "Réseaux & Systèmes", "MIAGE"], key="register_field")
+                level = level_col.selectbox("Niveau d’études", ["Licence 1", "Licence 2", "Licence 3", "Master 1", "Master 2"], index=2, key="register_level")
+                password_col, confirm_col = st.columns(2, gap="medium")
+                password = password_col.text_input("Mot de passe", type="password", key="register_password")
+                confirm = confirm_col.text_input("Confirmation", type="password", key="register_confirm")
+                accepted = st.checkbox("J’accepte les conditions d’utilisation et la charte académique DEVX du Groupe ISI Dakar.", key="register_terms")
+                submitted = st.form_submit_button("Créer mon compte", type="primary", width="stretch")
+            if submitted:
+                if not all([first.strip(), last.strip(), "@" in email, school_name.strip(), password]):
+                    st.error("Complétez tous les champs requis avec une adresse e-mail valide.")
+                elif password != confirm:
+                    st.error("Les deux mots de passe ne correspondent pas.")
+                elif not accepted:
+                    st.error("Acceptez la charte académique pour continuer.")
+                else:
+                    st.success(f"Compte de démonstration prêt pour {first} {last}. Aucun compte réel n’a été créé.")
+            refs = _page_refs()
+            login_text_col, login_link_col = st.columns([1.2, 1], gap="small", vertical_alignment="center")
+            with login_text_col:
+                html('<div class="devx-auth-footer-link">Déjà inscrit ?</div>')
+            with login_link_col:
+                if refs.get("login"):
+                    st.page_link(refs["login"], label="Se connecter")
+
+
+render()

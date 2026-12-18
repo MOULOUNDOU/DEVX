@@ -1,0 +1,41 @@
+import streamlit as st
+
+from components.icons import svg_icon
+from components.layout import render_page_header, render_shell
+from components.ui import html
+
+INITIAL_NOTIFICATIONS = [
+    {"title": "Votre script SQL a été vérifié", "detail": "Bibliothèque Universitaire ISI", "time": "Il y a 18 min", "read": False, "tone": "green", "icon": "code"},
+    {"title": "Le modèle de données a été généré", "detail": "4 tables relationnelles prêtes", "time": "Aujourd’hui, 13:55", "read": False, "tone": "blue", "icon": "database"},
+    {"title": "Une information manque dans votre projet", "detail": "Précisez le montant de pénalité de retard", "time": "Hier, 17:40", "read": False, "tone": "amber", "icon": "alert"},
+    {"title": "Votre cahier des charges est prêt", "detail": "Suivi des Stages L3", "time": "08 déc. 2026", "read": True, "tone": "gray", "icon": "file"},
+]
+
+def render() -> None:
+    if "demo_notifications" not in st.session_state:
+        st.session_state.demo_notifications = [dict(item) for item in INITIAL_NOTIFICATIONS]
+    render_shell("notifications")
+    notifications = st.session_state.demo_notifications
+    unread = sum(not item["read"] for item in notifications)
+    def mark_all() -> None:
+        if st.button("Tout marquer comme lu", key="mark_all_notifications", disabled=unread == 0):
+            for item in notifications:
+                item["read"] = True
+            st.rerun()
+    render_page_header("Notifications", "Suivez les dernières mises à jour de vos projets actifs.", kicker=f"Centre de notifications · {unread} non lue(s)", actions=mark_all, action_ratio=.85)
+    for index, item in enumerate(notifications):
+        with st.container(border=True, key=f"notification_card_{index}"):
+            icon_col, copy_col, action_col = st.columns([.28, 3, 1.05], vertical_alignment="center", gap="small")
+            with icon_col:
+                html(f'<span class="devx-notification-icon is-{item["tone"]}">{svg_icon(item["icon"], 17)}</span>')
+            with copy_col:
+                html(f'<div class="devx-card-title">{item["title"]}</div><div class="devx-card-copy devx-notification-detail">{item["detail"]} · {item["time"]}</div>')
+            with action_col:
+                if item["read"]:
+                    html('<span class="devx-read-label">Lu</span>')
+                elif st.button("Marquer comme lu", key=f"notification_read_{index}"):
+                    item["read"] = True
+                    st.rerun()
+
+render()
+

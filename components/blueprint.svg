@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 580 332" fill="none">
+  <defs>
+    <linearGradient id="plate" x1=".05" y1=".1" x2=".82" y2="1">
+      <stop stop-color="#85ceff"/><stop offset=".42" stop-color="#3f93ff"/><stop offset="1" stop-color="#135ae2"/>
+    </linearGradient>
+    <linearGradient id="wall">
+      <stop stop-color="#649dff"/><stop offset=".09" stop-color="#205fda"/><stop offset=".48" stop-color="#1445b7"/>
+      <stop offset=".52" stop-color="#247bf6"/><stop offset=".95" stop-color="#55b5ff"/><stop offset="1" stop-color="#bdeaff"/>
+    </linearGradient>
+    <linearGradient id="paper" x1=".1" x2=".7" y1="0" y2="1">
+      <stop stop-color="#f7fcff"/><stop offset="1" stop-color="#bddcff"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" x2=".94" y1="0" y2="1">
+      <stop stop-color="#235fae"/><stop offset=".6" stop-color="#0e3b80"/><stop offset="1" stop-color="#386cb5"/>
+    </linearGradient>
+    <linearGradient id="gold">
+      <stop stop-color="#f2b960"/><stop offset=".4" stop-color="#ffeaad"/><stop offset="1" stop-color="#ffa54d"/>
+    </linearGradient>
+    <radialGradient id="glow"><stop stop-color="#0f8fff" stop-opacity=".7"/><stop offset="1" stop-color="#118dff" stop-opacity="0"/></radialGradient>
+    <pattern id="mesh" width="62" height="35" patternUnits="userSpaceOnUse">
+      <path d="M0 0 62 35M0 35 62 0" stroke="#76beff" stroke-opacity=".24" stroke-width=".7"/>
+      <circle cx="31" cy="17.5" r="1.1" fill="#88d5ff"/>
+    </pattern>
+    <radialGradient id="fade"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+    <mask id="grid"><ellipse cx="290" cy="200" rx="300" ry="161" fill="url(#fade)"/></mask>
+    <path id="tile" d="M-120-6-14-64Q0-72 14-64L120-6Q132 1 120 8L14 67Q0 75-14 67L-120 8Q-132 1-120-6Z"/>
+    <g id="floor">
+      <path d="M-126 0v12q0 4 6 8l106 59q14 8 28 0l106-59q6-4 6-8V0Z" fill="url(#wall)" stroke="#92d8ff" stroke-width="1.2"/>
+      <use xlink:href="#tile" fill="url(#glass)" stroke="#9cffff" stroke-width="2"/>
+      <use xlink:href="#tile" transform="scale(.86)" stroke="#6fbfff" stroke-dasharray="3 5"/>
+    </g>
+    <g id="disc">
+      <path d="M-43 0v16a43 15 0 0 0 86 0V0" fill="url(#paper)" stroke="#d2eaff"/>
+      <ellipse rx="43" ry="15" fill="#7caff8" stroke="#f2fcff" stroke-width="1.3"/>
+      <circle cx="25" cy="20" r="2.5" fill="#2166cb"/><circle cx="33" cy="17" r="2.5" fill="#2166cb"/>
+    </g>
+    <path id="spark" d="M0-14Q1 0 13 0 1 1 0 14-1 1-13 0-1-1 0-14" fill="#ffe6ac"/>
+  </defs>
+  <rect width="580" height="332" fill="url(#mesh)" mask="url(#grid)"/>
+  <ellipse cx="289" cy="207" rx="239" ry="121" fill="url(#glow)"/>
+  <g stroke="#7dc6ff" stroke-width="1.4" stroke-linejoin="round">
+    <path d="m127 127-69 39 76 42 68-39M378 168l78 44 79-44-68-40M288 231v57l-50 27M252 232l-82 46-84-47M327 234l82 46 68-38" stroke-dasharray="5 4"/>
+    <path d="m278 133-88-48-41 23M300 126l88-49 51 27M91 141v29l91 50M480 144v37l-89 50M286 67V21" stroke="#a2ecff"/>
+    <g fill="#c2edff"><circle cx="134" cy="208" r="3"/><circle cx="456" cy="212" r="3"/><circle cx="238" cy="315" r="3"/><circle cx="286" cy="21" r="3"/></g>
+    <g fill="#ffce83" stroke="#fff3dc"><circle cx="170" cy="278" r="4"/><circle cx="409" cy="280" r="4"/><circle cx="190" cy="85" r="3"/><circle cx="388" cy="77" r="3"/></g>
+  </g>
+  <use xlink:href="#floor" transform="translate(289 198)"/>
+  <use xlink:href="#floor" transform="translate(289 168)"/>
+  <use xlink:href="#floor" transform="translate(289 136)"/>
+  <use xlink:href="#tile" transform="translate(289 136)" fill="url(#plate)" stroke="#ccfaff" stroke-width="2"/>
+  <use xlink:href="#tile" transform="translate(289 136) scale(.91)" stroke="#d1edff" opacity=".55"/>
+  <g transform="translate(289 137) skewX(-18) scale(1 .8)" stroke-linecap="round" stroke-linejoin="round" stroke="white" stroke-width="10">
+    <path d="m-33-18-24 18 24 18m66 0 24-18-24-18M10-32-10 32"/>
+  </g>
+  <g transform="translate(60 49) skewY(-10)">
+    <rect x="8" y="6" width="106" height="116" rx="12" fill="#153b77" stroke="#76baff" stroke-width="1.5"/>
+    <rect width="106" height="116" rx="12" fill="url(#paper)" stroke="#fff" stroke-width="1.5"/>
+    <path d="M17 21h44M17 31h30" stroke="#2258a1" stroke-width="5" stroke-linecap="round"/>
+    <g stroke-linecap="round" stroke-linejoin="round" stroke-width="4"><path d="M43 54h45M43 75h30M43 96h39" stroke="#83abe4"/>
+      <path d="m18 53 4 4 8-9m-12 26 4 4 8-9m-12 26 4 4 8-9" stroke="#1d69db"/>
+    </g>
+  </g>
+  <g transform="translate(474 106)">
+    <use xlink:href="#disc" y="21"/><use xlink:href="#disc"/><use xlink:href="#disc" y="-21"/>
+    <ellipse cy="-21" rx="43" ry="15" fill="url(#paper)" stroke="white"/>
+    <ellipse cy="-21" rx="31" ry="9" fill="#a6cbf9"/>
+  </g>
+  <g transform="translate(63 211) skewY(8)">
+    <rect width="78" height="54" rx="9" fill="url(#glass)" stroke="#98d9ff" stroke-width="1.5"/>
+    <path d="M0 15h78" stroke="#9dd7ff"/>
+    <path d="M13 8h1m7 0h1" stroke="#ffdd9a" stroke-width="4" stroke-linecap="round"/>
+    <path d="m14 25 9 8-9 8m18 0h15" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
+  </g>
+  <g transform="translate(442 227) skewY(-9)">
+    <rect width="76" height="49" rx="10" fill="url(#gold)" stroke="#ffe9af" stroke-width="1.8"/>
+    <text x="38" y="32" text-anchor="middle" fill="#173e78" font-family="monospace" font-size="22" font-weight="bold">SQL</text>
+  </g>
+  <use xlink:href="#spark" transform="translate(348 44) scale(1.18)"/>
+  <use xlink:href="#spark" transform="translate(38 122) scale(.69)"/>
+  <use xlink:href="#spark" transform="translate(533 66) scale(.75)"/>
+  <use xlink:href="#spark" transform="translate(202 245) scale(.55)"/>
+</svg>

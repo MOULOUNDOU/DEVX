@@ -1,0 +1,64 @@
+import streamlit as st
+
+from components.branding import devx_logo_image
+from components.icons import svg_icon
+from components.layout import page_url
+from components.ui import html
+
+
+def render() -> None:
+    html('<div class="devx-auth-page"></div>')
+    left, right = st.columns([0.83, 1.17], gap=None, vertical_alignment="center")
+    with left:
+        html(
+            '<div class="devx-auth-visual">'
+            '<div class="devx-auth-head"><div class="devx-auth-brand">'
+            f'{devx_logo_image("devx-auth-logo-img", "DEVX — Software Design Agent", variant="dark")}'
+            '<div class="devx-auth-subtitle">MindCraft · Groupe ISI Dakar</div></div>'
+            '<div class="devx-official-mark">Logo officiel Groupe ISI</div></div>'
+            '<div class="devx-auth-pitch"><h1>De l’idée à la conception, intelligemment.</h1>'
+            '<p>Transformez une description en langage naturel en cahier des charges structuré, modèle de données relationnel et script SQL vérifié.</p>'
+            '<div class="devx-flow-art" aria-hidden="true"><svg viewBox="0 0 420 220" role="presentation">'
+            '<g fill="none" stroke="#BBD8F2" stroke-width="2"><path d="M117 65h34m11 0h25"/><path d="M210 92v25m0 0H75v26m135-26h135v26"/><path d="M210 117v26"/></g>'
+            '<circle cx="162" cy="65" r="5" fill="#D4E4F5"/><circle cx="210" cy="117" r="5" fill="#D4E4F5"/>'
+            '<g fill="#1557A6" stroke="#BBD8F2" stroke-width="1.5"><rect x="20" y="33" width="130" height="60" rx="9"/><rect x="188" y="33" width="150" height="60" rx="9"/><rect x="20" y="143" width="108" height="52" rx="9"/><rect x="156" y="143" width="108" height="52" rx="9"/><rect x="292" y="143" width="108" height="52" rx="9" fill="#2878C8"/></g>'
+            '<g fill="#EAF3FC"><rect x="34" y="49" width="52" height="6" rx="3"/><rect x="34" y="64" width="76" height="5" rx="2.5" opacity=".65"/><rect x="203" y="49" width="64" height="6" rx="3"/><rect x="203" y="64" width="95" height="5" rx="2.5" opacity=".65"/><rect x="34" y="159" width="55" height="6" rx="3"/><rect x="34" y="174" width="68" height="5" rx="2.5" opacity=".65"/><rect x="170" y="159" width="55" height="6" rx="3"/><rect x="170" y="174" width="68" height="5" rx="2.5" opacity=".65"/><rect x="306" y="159" width="55" height="6" rx="3"/><rect x="306" y="174" width="68" height="5" rx="2.5" opacity=".65"/></g>'
+            '</svg></div></div>'
+            '<div class="devx-auth-foot"><span>Plateforme académique · Génie Logiciel</span><span>v1.0</span></div>'
+            '</div>'
+        )
+    with right:
+        with st.container(key="auth_panel"):
+            html(
+                f'<div class="devx-auth-card-brand">{devx_logo_image("devx-auth-card-logo", "", variant="light")}</div>'
+                '<h1>Connexion à DEVX</h1>'
+                '<div class="devx-subtitle">Accédez à vos projets de conception logicielle et à l’Assistant IA.</div>'
+            )
+            with st.form("login_form"):
+                email = st.text_input("Adresse e-mail", value="moussa.diop@example.org", key="login_email")
+                password = st.text_input("Mot de passe", type="password", key="login_password")
+                remember_col, forgot_col = st.columns([1, .8], vertical_alignment="center")
+                with remember_col:
+                    remember = st.checkbox("Se souvenir de moi", value=True, key="remember_me")
+                with forgot_col:
+                    forgot_submitted = st.form_submit_button("Mot de passe oublié ?", type="tertiary")
+                submitted = st.form_submit_button("Se connecter", type="primary", width="stretch")
+            if forgot_submitted:
+                st.info("La récupération du mot de passe sera activée avec le backend.")
+            if submitted:
+                if "@" not in email or not password:
+                    st.error("Saisissez une adresse e-mail valide et un mot de passe.")
+                else:
+                    st.session_state["demo_user_signed_in"] = True
+                    st.success("Connexion de démonstration validée. Aucun service d’authentification n’est connecté.")
+            html(
+                f'<div class="devx-auth-register">Nouveau sur DEVX ? '
+                f'<a href="/{page_url("register")}"><strong>Créer un compte</strong></a></div>'
+            )
+            html(
+                f'<div class="devx-auth-security">{svg_icon("shield-check", 15)}'
+                '<span>Connexion sécurisée · Espace académique Groupe ISI Dakar</span></div>'
+            )
+
+
+render()

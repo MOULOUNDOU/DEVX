@@ -1,0 +1,48 @@
+[theme]
+base = "light"
+primaryColor = "#165CC0"
+backgroundColor = "#F3F6FB"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#102642"
+codeBackgroundColor = "#F0F5FC"
+codeTextColor = "#173C68"
+font = "'Segoe UI', sans-serif"
+codeFont = "'Cascadia Mono', monospace"
+headingFontSizes = ["30px", "19px", "17px", "16px", "15px", "14px"]
+headingFontWeights = [700, 650, 600, 600, 600, 600]
+paddingTop = "0"
+paddingBottom = "2rem"
+linkColor = "#1255AD"
+dataframeHeaderBackgroundColor = "#EAF2FC"
+dataframeHeaderTextColor = "#163F72"
+dataframeBorderColor = "#DFE7F1"
+showSidebarBorder = false
+blueColor = "#1459B6"
+greenColor = "#09684E"
+borderColor = "#D2DDEA"
+baseRadius = "0.85rem"
+buttonRadius = "0.65rem"
+showWidgetBorder = true
+baseFontSize = 15
+
+[theme.sidebar]
+paddingTop = "0"
+paddingBottom = "0.75rem"
+backgroundColor = "#0E2D56"
+secondaryBackgroundColor = "#0F315B"
+textColor = "#FFFFFF"
+codeBackgroundColor = "#0F315B"
+codeTextColor = "#F8FAFC"
+borderColor = "#385B82"
+primaryColor = "#FFFFFF"
+linkColor = "#FFFFFF"
+
+[client]
+showErrorDetails = "none"
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+address = "127.0.0.1"

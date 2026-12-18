@@ -1,0 +1,61 @@
+import streamlit as st
+
+from components.branding import devx_logo_image
+from components.layout import render_shell
+from components.ui import html
+
+@st.dialog("Modifier le mot de passe")
+def _password_dialog() -> None:
+    with st.form("password_form"):
+        old = st.text_input("Mot de passe actuel", type="password")
+        new = st.text_input("Nouveau mot de passe", type="password")
+        submitted = st.form_submit_button("Mettre à jour", type="primary", width="stretch")
+    if submitted:
+        if old and len(new) >= 8:
+            st.session_state["password_updated"] = True
+            st.rerun()
+        st.error("Saisissez le mot de passe actuel et un nouveau mot de passe d’au moins 8 caractères.")
+
+
+def render() -> None:
+    render_shell("settings", "Paramètres", "Configurez vos préférences et la génération des livrables.", "Configuration DEVX")
+    if st.session_state.pop("password_updated", False):
+        st.toast("Mot de passe de démonstration mis à jour localement.")
+    left, right = st.columns(2, gap="small")
+    with left:
+        with st.container(border=True, key="settings_account_card"):
+            st.markdown("### Compte & Sécurité")
+            row_col, action_col = st.columns([2, .75], vertical_alignment="center")
+            with row_col:
+                st.markdown("**Mot de passe**")
+                st.caption("Dernière modification : il y a 3 mois")
+            with action_col:
+                if st.button("Modifier", key="change_password_toggle", width="stretch"):
+                    _password_dialog()
+            st.checkbox("Validation en deux étapes", value=st.session_state.get("two_factor", False), key="two_factor")
+            st.caption("Une confirmation de sécurité avant l’accès à votre espace.")
+        with st.container(border=True, key="settings_generation_card"):
+            st.markdown("### Préférences de génération")
+            st.selectbox("SGBD SQL par défaut", ["PostgreSQL 16", "MySQL 8.0", "SQLite 3"], key="settings_database")
+            st.selectbox("Format d’export", ["PDF & Markdown", "Word (.docx)"], key="settings_export")
+    with right:
+        with st.container(border=True, key="settings_preferences_card"):
+            st.markdown("### Préférences")
+            st.selectbox("Langue de l’interface", ["Français", "Anglais"], key="settings_language")
+            st.checkbox("Notifications par e-mail", value=st.session_state.get("email_alerts", True), key="email_alerts")
+            st.caption("Recevoir les mises à jour et les alertes de vos projets.")
+        with st.container(border=True, key="settings_about_card"):
+            html(
+                '<div class="devx-about-card">'
+                f'{devx_logo_image("devx-about-logo", "DEVX — Software Design Agent", variant="light")}'
+                '<div class="devx-about-copy"><div class="devx-card-title">À propos de DEVX</div>'
+                '<div class="devx-card-copy">De l’idée à la conception, intelligemment.<br><br>Équipe MindCraft · Groupe ISI Dakar<br>Version 1.0 · Édition Hackathon</div>'
+                '</div></div>'
+            )
+        with st.container(key="settings_save_wrap"):
+            if st.button("Enregistrer les préférences", type="primary", key="save_settings", width="stretch"):
+                st.session_state["settings_saved"] = True
+                st.toast("Préférences enregistrées pour cette session de démonstration.")
+
+render()
+
