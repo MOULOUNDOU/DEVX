@@ -34,7 +34,7 @@ def summary(p: Project):
 
 
 def edit_need(p: Project):
-    if p.local_plan:
+    if p.local_plan or p.local_step:
         st.caption(
             "Modifiez la fiche de conception dans l’assistant pour revoir le besoin."
         )

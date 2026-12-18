@@ -349,10 +349,13 @@ def _generate(project: Project) -> str:
     if project.report.errors:
         return "Des incohérences restent à corriger. Consultez les résultats de vérification."
     return (
-        "**Démonstration locale** · Vos cinq livrables sont prêts pour relecture. "
-        f"Les {len(project.features)} fonctionnalités s’appuient sur {len(project.database.tables)} tables. "
-        "Le SQL définit leur structure. Les permissions, le quota et les échéances restent à contrôler "
-        "dans la future application. Vous pouvez encore modifier la durée ou le nombre de livres."
+        "**Vos cinq livrables sont prêts pour relecture.**\n\n"
+        f"Le modèle contient **{len(project.database.tables)} tables** pour les "
+        f"**{len(project.features)} fonctionnalités** du projet. Le script SQL crée ces tables.\n\n"
+        "**À vérifier dans l’application**\n\n"
+        "- Les permissions des lecteurs et des bibliothécaires.\n"
+        "- Le contrôle du quota et des dates de retour.\n\n"
+        "Pour modifier la règle de prêt, écrivez par exemple « 5 livres pendant 21 jours »."
     )
 
 
@@ -388,11 +391,20 @@ def respond(project: Project, *, confirm: bool = False) -> str:
     project.suggestions = pending[0][1].copy() if pending else []
     if pending:
         intro = (
-            "**Démonstration guidée sans IA connectée** · Bibliothèque universitaire\n\n"
+            "Dans cette démo sans IA connectée, nous allons définir le fonctionnement "
+            "de votre bibliothèque en cinq étapes.\n\n"
             if start
             else ""
         )
-        return intro + pending[0][0]
+        question, choices = pending[0]
+        if choices == ROLES:
+            return intro + (
+                "Voici une répartition possible des droits.\n\n"
+                "- **Lecteurs** — consulter le catalogue et leurs propres emprunts.\n"
+                "- **Bibliothécaires** — gérer les livres, les prêts et les retours.\n\n"
+                "**À quels utilisateurs applique-t-on ces droits ?**"
+            )
+        return intro + f"**{question}**"
     return (
         "Vous souhaitez gérer une bibliothèque universitaire. "
         f"{ACCESS} {_loan(state)}\n\n"

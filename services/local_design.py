@@ -1,11 +1,113 @@
 """Un dossier de départ entièrement explicite, sans appel au fournisseur."""
 
 from models.database_schema import Column, Database, Table
-from models.project import Feature, LocalPlan, Message, Need, Project, now
+from models.project import Feature, LocalPlan, LocalStep, Message, Need, Project, now
 from tools.database import creer_schema_bd
 from tools.features import generer_fonctionnalites
 from tools.requirements import analyser_besoin, generer_cahier_charges
 from tools.sql_generator import generer_sql
+
+QUESTIONS: dict[LocalStep, tuple[str, str]] = {
+    "problem": (
+        "Quel problème voulez-vous résoudre ?",
+        "Décrivez en une phrase ce qui prend du temps ou pose difficulté aujourd’hui.",
+    ),
+    "actors": (
+        "Qui utilisera cette application ?",
+        "Commencez par le rôle principal. Séparez les rôles par une virgule ou un retour à la ligne.",
+    ),
+    "objectives": (
+        "Que doit pouvoir faire l’utilisateur principal ?",
+        "Indiquez une action par ligne, par exemple « Créer un dossier » et « Suivre son avancement ».",
+    ),
+    "rules": (
+        "Y a-t-il des règles à respecter ?",
+        "Une limite, un délai ou une obligation, par exemple. Vous pouvez aussi passer cette étape.",
+    ),
+    "table": (
+        "Quelles données voulez-vous enregistrer ?",
+        (
+            "Indiquez le nom de la première table, puis ses champs, comme `dossiers, reference, statut`. "
+            "Utilisez des noms sans espaces ni accents. Le champ `id` est ajouté automatiquement."
+        ),
+    ),
+}
+
+
+def _ask(project: Project, step: LocalStep, intro: str = "") -> None:
+    question, tip = QUESTIONS[step]
+    project.local_step = step
+    project.need.questions = [question]
+    project.messages.append(
+        Message(role="assistant", content=f"{intro}**{question}**\n\n{tip}")
+    )
+    project.updated_at = now()
+
+
+def start_dialogue(project: Project) -> None:
+    """Une question à la fois, avec les mêmes champs que dans la fiche."""
+    project.pending = ""
+    project.need.problem = project.problem
+    _ask(
+        project,
+        "actors" if project.problem else "problem",
+        "Je vais vous guider de l’idée au modèle de données. Vous pourrez vérifier le résumé avant de générer les documents.\n\n",
+    )
+
+
+def answer_locally(project: Project, text: str, *, skip_rules: bool = False) -> Project:
+    """Valider sur une copie pour ne perdre ni réponse ni étape en cas d'erreur."""
+    step = project.local_step
+    value = text.strip()
+    if not step or (skip_rules and step != "rules") or not value or len(value) > 6000:
+        raise ValueError("Saisissez une réponse avant de poursuivre.")
+    result = project.model_copy(deep=True)
+    result.messages.append(Message(role="user", content=value))
+    need = result.need
+    if step == "problem":
+        if len(value) > 2000:
+            raise ValueError("Résumez le problème en 2 000 caractères maximum.")
+        need.problem = value
+        _ask(result, "actors")
+    elif step == "table":
+        table, _, fields = value.partition(",")
+        try:
+            prepare(
+                result,
+                need.problem,
+                "\n".join(need.actors),
+                "\n".join(need.objectives),
+                "\n".join(need.rules),
+                table,
+                fields,
+            )
+        except ValueError:
+            raise ValueError(
+                "Donnez un nom de table et au moins un champ, séparés par des virgules. "
+                "Utilisez des noms distincts de 1 à 63 caractères, sans id, comme dossiers, reference, statut."
+            ) from None
+    else:
+        items = _items(value.replace(",", "\n") if step == "actors" else value)
+        if not items or len(items) > 100 or any(len(item) > 2000 for item in items):
+            raise ValueError(
+                "Précisez de 1 à 100 éléments de 2 000 caractères maximum."
+            )
+        if step == "actors":
+            need.actors = items
+            _ask(result, "objectives")
+        elif step == "objectives":
+            if any(len(item) > 180 for item in items) or len(
+                {v.casefold() for v in items}
+            ) != len(items):
+                raise ValueError(
+                    "Indiquez une action distincte de 180 caractères maximum par ligne."
+                )
+            need.objectives = items
+            _ask(result, "rules")
+        else:
+            need.rules = [] if skip_rules else items
+            _ask(result, "table")
+    return result
 
 
 def _items(value: str) -> list[str]:
@@ -65,6 +167,7 @@ def prepare(
     ):
         return
     project.revise(need)
+    project.local_step = ""
     project.local_plan = plan
     project.trace.append("analyser_besoin")
     project.pending = project.failure = ""

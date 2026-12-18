@@ -7,6 +7,7 @@ import streamlit as st
 from models.project import Project
 from services import workspace_service as store
 from services.account_service import Account, ConflictError, save_profile
+from services.local_design import start_dialogue
 from services.project_service import Settings, new_project
 from services.storage_service import export_project
 
@@ -31,7 +32,7 @@ def begin(
     )
     project = new_project(name, idea, problem=problem, context=context, demo=demo)
     if offline and not demo:
-        project.pending = ""
+        start_dialogue(project)
     save(project)
 
 

@@ -82,6 +82,9 @@ class LocalPlan(Record):
     )
 
 
+LocalStep = Literal["", "problem", "actors", "objectives", "rules", "table"]
+
+
 class Project(Record):
     id: str = Field(default_factory=lambda: uuid4().hex, pattern="^[a-f0-9]{32}$")
     name: str = Field(min_length=1, max_length=90)
@@ -90,6 +93,7 @@ class Project(Record):
     context: str = Field(default="", max_length=2000)
     demo: bool = False
     local_plan: LocalPlan | None = None
+    local_step: LocalStep = ""
     demo_state: dict[str, str] = {}
     messages: list[Message] = []
     need: Need = Field(default_factory=Need)

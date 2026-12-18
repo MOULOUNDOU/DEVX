@@ -1,223 +1,250 @@
-"""Conversation d'un seul projet. Chaque demande a un état d'attente explicite."""
-
-import re
-from html import escape
+"""Conversation active, avec un fil défilant et une saisie toujours accessible."""
 
 import streamlit as st
 
-from components.branding import devx_logo_image, devx_logo_path
-from components.layout import (
-    EXAMPLES,
-    current,
-    go,
-    link,
-    progress,
-    safe_label,
-    save,
-    start_demo,
-)
-from components.local_design import local_brief
+from components.branding import devx_logo_path
+from components.chat import composer, message, note, safe_markdown
+from components.icons import svg_icon
+from components.layout import EXAMPLES, go, link, safe_label, start_demo
+from components.local_design import local_brief, suggested_answer
 from components.needs import summary
-from components.session import begin, user
-from components.session import settings as app_settings
-from components.ui import html, notice
+from components.session import begin, current, recent, save, settings
+from components.ui import html
+from services.local_design import QUESTIONS, answer_locally
 from services.project_service import process, queue
 
-settings = app_settings()
+config = settings()
 p = current()
-
 if not p:
-    with st.container(border=True, key="hero"):
+    template = st.session_state.pop("chat_template", None)
+    if template in EXAMPLES:
+        st.session_state["idea_chat"] = EXAMPLES[template]
+        st.session_state["chat_name"] = template
+    examples = ("Bibliothèque", "Étudiants", "Stock", "Rendez-vous")
+    icons = ("local_library", "school", "inventory_2", "calendar_month")
+    with st.container(key="chat_welcome", gap="medium"):
         html(
-            '<div class="dx-intro">Assistant IA · DEVX</div>'
-            '<h1 class="dx-hero-title">Transformez votre idée en un projet logiciel structuré.</h1>'
-            '<div class="dx-hero-body">Choisissez un exemple ou décrivez votre idée en quelques mots.</div>'
+            '<div class="talk-intro"><div class="talk-stars">'
+            + svg_icon("sparkles", 36)
+            + "</div><h1>Que voulez-vous concevoir ?</h1>"
+            "<p>Décrivez votre application. Je vous guiderai du premier besoin au script SQL.</p></div>"
         )
-        with st.grid(columns=2, min_column_width=230):
-            for i, name in enumerate(EXAMPLES):
-                if st.button(
-                    name,
-                    key=f"ex_{i}",
-                    icon=":material/arrow_outward:",
-                    width="stretch",
-                ):
-                    if i == 0 and not settings.connected:
-                        start_demo()
-                    st.session_state.example = name
-                    go("new_project")
-        if not settings.connected:
-            notice(
-                "La bibliothèque propose une démo guidée. Les autres exemples préremplissent une fiche de conception locale, sans IA.",
-                "info",
-            )
-        else:
-            st.caption(
-                "Les informations envoyées seront traitées par OpenAI. Évitez toute donnée sensible."
-            )
-        prompt = st.chat_input("Décrivez votre idée…", max_chars=6000, key="idea_chat")
+        prompt = composer(
+            key="idea_chat",
+            placeholder="J’aimerais créer une application pour…",
+            mode="OpenAI" if config.connected else "Conception guidée",
+            welcome=True,
+        )
         if prompt and prompt.strip():
-            begin("", prompt)
-            st.rerun()
+            try:
+                begin(
+                    st.session_state.chat_name,
+                    prompt,
+                    context=st.session_state.chat_notes,
+                )
+                st.rerun()
+            except ValueError:
+                st.error(
+                    "Vérifiez la longueur de l’idée et des informations du projet."
+                )
+        with st.container(
+            key="chat_examples",
+            horizontal=True,
+            horizontal_alignment="center",
+            gap="xsmall",
+        ):
+            for i, name in enumerate(EXAMPLES):
+                label = (
+                    "Démo bibliothèque"
+                    if i == 0 and not config.connected
+                    else examples[i]
+                )
+                if st.button(label, key=f"ex_{i}", icon=f":material/{icons[i]}:"):
+                    if i == 0 and not config.connected:
+                        start_demo()
+                    st.session_state["chat_template"] = name
+                    st.rerun()
+        if config.connected:
+            note(remote=True)
+        if recent():
+            with st.container(key="chat_recents", gap="xxsmall"):
+                html('<div class="talk-subhead">Reprendre une discussion</div>')
+                for item in recent()[:3]:
+                    if st.button(
+                        safe_label(item.name),
+                        icon=":material/chat_bubble_outline:",
+                        key="recent_" + item.id,
+                        width="stretch",
+                        type="tertiary",
+                        wrap=False,
+                    ):
+                        st.session_state.active = item.id
+                        st.rerun()
     st.stop()
 
 assert p is not None
-manual = p.local_plan is not None or (
-    not p.demo and not settings.connected and not p.need.confirmed and not p.pending
+manual = bool(p.local_step or p.local_plan) or (
+    not p.demo and not config.connected and not p.need.confirmed and not p.pending
 )
-offline_view = not settings.connected and not p.demo and not manual
-heading, action = st.columns([2, 1], vertical_alignment="center")
-with heading:
-    phase = (
-        "Relecture"
-        if p.sql
-        else "Révision"
-        if p.stale
-        else "Confirmation"
-        if p.need.ready
-        else "Clarification"
+remote = config.connected and not p.demo and not manual
+can_type = p.demo or remote or bool(p.local_step)
+waiting = bool(p.pending and not p.failure)
+reply_key = "reply_" + p.id
+last_user = next(
+    (i for i in reversed(range(len(p.messages))) if p.messages[i].role == "user"), -1
+)
+choice = ""
+skip = False
+prompt = None
+with st.container(key="chat_room", gap=None):
+    thread = st.container(
+        height=520, autoscroll=True, border=False, key="thread_" + p.id
     )
-    html(
-        '<div class="dx-assistant">'
-        + devx_logo_image("mark", "DEVX", variant="mark")
-        + "<div><h1>"
-        + escape(p.name)
-        + '</h1><div class="devx-card-copy">Assistant de conception · '
-        + phase
-        + "</div></div></div>"
-    )
-with action:
-    if st.button(
-        "Nouvelle conversation",
-        icon=":material/add:",
-        key="new_conversation",
-        width="stretch",
-        wrap=True,
-    ):
-        st.session_state.active = None
-        st.rerun()
-
-dialogue, side = st.columns([2.3, 1], gap="medium")
-with dialogue, st.container(border=True, key="conversation"):
-    with st.container(
-        height="content"
-        if manual and len(p.messages) < 4
-        else (225 if len(p.messages) <= 2 else 345),
-        autoscroll=not manual or len(p.messages) >= 4,
-        border=False,
-        key="thread_" + p.id,
-    ):
-        for message in p.messages:
-            with st.chat_message(
-                message.role,
-                avatar=str(devx_logo_path("mark"))
-                if message.role == "assistant"
-                else None,
-            ):
-                if message.role == "user":
-                    st.text(message.content)
-                else:
-                    # Désactiver les ressources embarquées, liens et diagrammes non contrôlés.
-                    plain = message.content.replace("[", "&#91;").replace("<", "&lt;")
-                    plain = re.sub(
-                        r"(?im)^([ \t]*[`~]{3,})\s*mermaid", r"\1text", plain
-                    )
-                    st.markdown(plain)
-        if p.pending and not p.failure:
+    with thread, st.container(key="chat_flow", gap="medium"):
+        for index, entry in enumerate(p.messages):
+            message(
+                entry,
+                p,
+                index,
+                reuse=bool(
+                    index == last_user
+                    and (p.demo or remote)
+                    and not p.pending
+                    and len(entry.content) <= 6000
+                ),
+            )
+        if waiting:
             with st.chat_message("assistant", avatar=str(devx_logo_path("mark"))):
+                status = st.empty()
                 stream = st.empty()
-                chunks = []
-
-                def delta(text: str):
-                    chunks.append(text)
-                    stream.text("".join(chunks))
-
-                with st.spinner(
-                    "Génération et vérification…"
-                    if p.pending == "confirm"
-                    else "Analyse du besoin…"
+        elif p.failure:
+            st.error(p.failure)
+            with st.container(horizontal=True):
+                if st.button("Réessayer", key="retry", icon=":material/refresh:"):
+                    p.failure = ""
+                    st.rerun()
+                if st.button("Annuler la demande", key="cancel"):
+                    p.pending = p.failure = ""
+                    save(p)
+                    st.rerun()
+                if not config.connected and st.button("Lancer la démo", key="rescue"):
+                    start_demo()
+        else:
+            if p.need.ready and not p.need.confirmed:
+                with st.expander(
+                    "Résumé à confirmer",
+                    expanded=True,
+                    icon=":material/fact_check:",
+                    key="chat_summary",
                 ):
-                    save(process(p, settings, delta))
-            st.rerun()
-    if manual and not p.pending:
-        local_brief(p)
-    if p.failure:
-        st.error(p.failure)
-        with st.container(horizontal=True):
-            if st.button("Réessayer", key="retry", icon=":material/refresh:"):
-                p.failure = ""
-                st.rerun()
-            if st.button("Annuler la demande", key="cancel"):
-                p.pending = p.failure = ""
-                save(p)
-                st.rerun()
-            if not settings.connected and st.button("Lancer la démo", key="rescue"):
-                start_demo()
-    elif p.need.ready and not p.need.confirmed:
-        with st.expander("Résumé à confirmer", expanded=True):
-            summary(p)
-        if st.button(
-            "Confirmer et générer",
-            key="confirm",
-            type="primary",
-            icon=":material/check_circle:",
-            width="stretch",
-        ):
-            queue(p, confirm=True)
-            save(p)
-            st.rerun()
-    elif p.suggestions and not p.need.confirmed and not manual:
-        html('<div class="dx-section">Réponses proposées</div>')
-        for i, option in enumerate(p.suggestions[:4]):
-            if st.button(
-                safe_label(option),
-                width="stretch",
-                key=f"choice_{p.id}_{len(p.messages)}_{i}",
-            ):
-                queue(p, option)
-                save(p)
-                st.rerun()
-    elif p.sql and st.button(
-        "Consulter les livrables",
-        type="primary",
-        key="show_outputs",
-        icon=":material/arrow_forward:",
-        icon_position="right",
-    ):
-        go("summary")
-    if p.messages and p.messages[-1].role == "assistant":
-        with st.expander("Copier la dernière réponse", icon=":material/content_copy:"):
-            st.code(p.messages[-1].content, language=None, wrap_lines=True)
-    if offline_view:
-        st.caption(
-            "Ce projet utilise le mode IA. Les livrables restent consultables hors connexion."
-        )
-        link("help", "Activer le mode IA")
-    elif not manual:
-        if settings.connected and not p.demo:
-            st.caption("La conversation et le contexte utile sont transmis à OpenAI.")
-        prompt = st.chat_input(
-            "Votre réponse ou une correction…",
-            key="reply_" + p.id,
-            max_chars=6000,
-            disabled=bool(p.pending),
-            submit_mode="disable",
-        )
-        if prompt:
+                    summary(p)
+                if st.button(
+                    "Confirmer et générer",
+                    key="confirm",
+                    type="primary",
+                    icon=":material/check_circle:",
+                ):
+                    queue(p, confirm=True)
+                    save(p)
+                    st.rerun()
+            elif p.suggestions and not p.need.confirmed and not manual:
+                with st.container(
+                    horizontal=True, key="chat_suggestions", gap="xsmall"
+                ):
+                    for i, option in enumerate(p.suggestions[:4]):
+                        if st.button(
+                            safe_label(option),
+                            icon=":material/subdirectory_arrow_right:",
+                            key=f"choice_{p.id}_{len(p.messages)}_{i}",
+                            wrap=True,
+                        ):
+                            choice = option
+            elif p.local_step:
+                suggestion = suggested_answer(p)
+                if p.local_step == "rules":
+                    if st.button(
+                        "Passer cette étape",
+                        key="skip_rules",
+                        icon=":material/skip_next:",
+                    ):
+                        choice, skip = "Passer cette étape", True
+                elif suggestion and st.button(
+                    suggestion.replace("\n", " · "),
+                    key="chat_suggest_local",
+                    icon=":material/subdirectory_arrow_right:",
+                    wrap=True,
+                ):
+                    choice = suggestion
+            elif p.sql:
+                with st.container(horizontal=True, gap="xsmall"):
+                    if st.button(
+                        "Consulter les livrables",
+                        type="primary",
+                        key="show_outputs",
+                        icon=":material/arrow_forward:",
+                        icon_position="right",
+                    ):
+                        go("summary")
+                    if st.button("Voir le SQL", icon=":material/code:", key="see_sql"):
+                        go("sql")
+            if manual:
+                local_brief(p)
+            elif not can_type:
+                st.caption(
+                    "Ce projet utilise le mode IA. Les livrables restent consultables hors connexion."
+                )
+                link("help", "Activer le mode IA")
+    with st.container(key="chat_dock", gap="xxsmall"):
+        if can_type:
+            mode = "Assistant IA"
+            placeholder = "Écrivez à DEVX…"
+            if p.demo:
+                pending = len(p.need.questions)
+                mode = (
+                    "Démo guidée · "
+                    + str(pending)
+                    + (" questions restantes" if pending > 1 else " question restante")
+                    if pending
+                    else "Démo guidée"
+                )
+                placeholder = (
+                    "Votre réponse ou une précision…"
+                    if pending
+                    else "Modifiez la durée ou le quota de prêt…"
+                )
+            elif p.local_step:
+                mode = f"Fiche guidée · Étape {list(QUESTIONS).index(p.local_step) + 1} sur {len(QUESTIONS)}"
+                placeholder = "Écrivez votre réponse…"
+            prompt = composer(
+                key=reply_key,
+                placeholder=placeholder,
+                mode=mode,
+                disabled=bool(p.pending),
+            )
+        note(remote=remote)
+        if choice or prompt:
             try:
-                queue(p, prompt)
-                save(p)
+                text = choice or prompt or ""
+                if p.local_step:
+                    save(answer_locally(p, text, skip_rules=skip))
+                else:
+                    queue(p, text)
+                    save(p)
                 st.rerun()
             except ValueError as exc:
                 st.error(str(exc))
-    st.caption(
-        "Relisez les résultats avant utilisation. "
-        + (
-            "Modifications enregistrées sur ce poste."
-            if user().id
-            else "Exportez votre projet avant de quitter cet onglet."
-        )
+if waiting:
+    chunks: list[str] = []
+
+    def delta(text: str) -> None:
+        chunks.append(text)
+        stream.markdown(safe_markdown("".join(chunks)), anchors=False)
+
+    caption = (
+        "Génération et vérification des livrables…"
+        if p.pending == "confirm"
+        else "Analyse du besoin…"
     )
-with side:
-    with st.expander("Progression du projet", expanded=True, key="progress_panel"):
-        progress(p)
-    link("projects", "Gérer mes projets")
+    status.markdown(f":shimmer[{caption}]")
+    save(process(p, config, delta))
+    st.rerun()

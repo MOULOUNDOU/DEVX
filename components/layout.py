@@ -150,10 +150,20 @@ def render_shell(current_page: str):
         ):
             exit_workspace()
         html('<div class="nav-foot">MindCraft · Groupe ISI Dakar</div>')
+    from components.auth import recovery_notice
+
+    if current_page == "assistant":
+        from components.chat import conversation_header
+
+        conversation_header(project)
+        recovery_notice()
+        return
     context = project.name if project else "Espace de conception"
     if project and project.demo:
         mode = "Démo guidée · Sans IA connectée"
-    elif settings().connected and not (project and project.local_plan):
+    elif settings().connected and not (
+        project and (project.local_plan or project.local_step)
+    ):
         mode = "OpenAI configuré"
     else:
         mode = "Mode local"
@@ -195,8 +205,6 @@ def render_shell(current_page: str):
                 help="Mon profil",
             ):
                 go("profile")
-    from components.auth import recovery_notice
-
     recovery_notice()
 
 
@@ -263,7 +271,7 @@ def get_project(page: str) -> Project:
 
 
 def progress(project: Project):
-    with st.container(border=True, key="deliverables"):
+    with st.container(border=False, key="deliverables", gap="xsmall"):
         html(
             '<div class="devx-row"><strong>Livrables</strong>'
             + badge(f"{project.progress // 20} / 5")

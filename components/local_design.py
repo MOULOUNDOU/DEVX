@@ -31,11 +31,32 @@ EXAMPLES = {
 }
 
 
+def suggested_answer(p: Project) -> str:
+    example = EXAMPLES.get(p.name)
+    if not example:
+        return ""
+    problem, actors, goals, table, fields = example
+    return {
+        "problem": problem,
+        "actors": actors,
+        "objectives": goals,
+        "table": f"{table}, {fields}",
+    }.get(p.local_step, "")
+
+
 def local_brief(p: Project):
     default = EXAMPLES.get(p.name, ("", "", "", "", ""))
     plan, need = p.local_plan, p.need
+    source = (p.id, p.local_step)
+    if st.session_state.get("_brief_source") != source:
+        for key in ("problem", "actors", "goals", "rules", "table", "fields"):
+            st.session_state.pop("local_" + key, None)
+        st.session_state["_brief_source"] = source
     with st.expander(
-        "Fiche de conception locale", expanded=not plan, icon=":material/edit_note:"
+        "Modifier la fiche" if plan else "Remplir toute la fiche",
+        expanded=not (plan or p.local_step),
+        icon=":material/edit_note:",
+        key="chat_form_" + (p.local_step or "plan"),
     ):
         st.caption(
             "Sans IA, DEVX utilise vos réponses pour préparer une première version modifiable. Saisissez un acteur et une opération par ligne."

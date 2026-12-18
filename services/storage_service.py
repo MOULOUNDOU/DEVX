@@ -15,6 +15,13 @@ def restore_project(data: bytes) -> Project:
         raise ValueError("La sauvegarde dépasse 5 Mo.")
     try:
         project = Project.model_validate_json(data)
+        if project.local_step and (
+            project.demo
+            or project.local_plan
+            or project.need.confirmed
+            or project.need.ready
+        ):
+            raise ValueError
         if project.local_plan:
             names = {field.casefold() for field in project.local_plan.fields}
             if (
