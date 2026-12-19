@@ -6,6 +6,7 @@ from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from models.project import Project
+from tools.model_diagrams import model_dot
 from tools.validator import verifier_resultats
 
 FIELDS = {
@@ -38,6 +39,8 @@ def markdown(p: Project, page: str) -> str:
         sections["Idée initiale"] = [p.description]
         if p.context:
             sections["Contexte"] = [p.context]
+        if p.need.entities:
+            sections["Données et relations"] = [e.label() for e in p.need.entities]
         for field, title in FIELDS.items():
             value = getattr(p.need, field)
             if value:
@@ -50,6 +53,7 @@ def markdown(p: Project, page: str) -> str:
                 f.description,
                 f"Acteur · {f.actor}",
                 f"Priorité · {f.priority}",
+                *(f"Objectif · {o}" for o in f.objectives),
                 *f.rules,
             ]
     lines = [f"# {DOCUMENTS[page][1]}", f"{_text(p.name)} · {p.statuses[page]}"]
@@ -78,5 +82,7 @@ def bundle(p: Project) -> bytes:
         for key, (filename, _) in DOCUMENTS.items():
             archive.writestr(filename, markdown(p, key))
         archive.writestr("04-modele.json", p.database.model_dump_json(indent=2))
+        archive.writestr("04-mcd.dot", model_dot(p.database, conceptual=True))
+        archive.writestr("04-schema.dot", model_dot(p.database, conceptual=False))
         archive.writestr("05-schema.sql", p.sql)
     return stream.getvalue()

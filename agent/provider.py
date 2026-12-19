@@ -1,4 +1,4 @@
-"""Adaptateur OpenAI Responses. Un tour est atomique, même si le flux est interrompu."""
+"""API Responses d’OpenAI et OpenRouter. Chaque tour est atomique."""
 
 import json
 from collections.abc import Callable
@@ -8,6 +8,7 @@ from typing import Any
 import httpx
 from openai import (
     APIConnectionError,
+    APIError,
     APIStatusError,
     APITimeoutError,
     AuthenticationError,
@@ -18,12 +19,23 @@ from openai import (
 from openai.types.responses import Response
 
 from agent import prompts, tool_registry
+from agent.coverage import check_plan
+from config.ai import ENDPOINTS, FREE_MODEL, KEY_NAMES, LABELS, Provider
 from models.project import Project
 
 MAX_REQUESTS = 9
 TURN_SECONDS = 150
 REQUEST_SECONDS = 45
 INVALID = "Réponse IA incomplète ou invalide. Vos données sont conservées. Réessayez."
+CREDITS = (
+    "Les crédits de l’API OpenAI sont épuisés. Vérifiez la facturation du projet "
+    "OpenAI avant de réessayer. Le mode local reste disponible."
+)
+QUOTA_CODES = ("credit_balance_exhausted", "insufficient_quota")
+ROUTER_LIMIT = (
+    "Le quota gratuit d’OpenRouter est atteint ou le modèle est temporairement saturé. "
+    "Réessayez plus tard ou continuez en local."
+)
 TIMEOUT = (
     "Le délai de réponse de l’IA est dépassé. Réessayez ou lancez la démonstration."
 )
@@ -34,9 +46,21 @@ class ProviderError(Exception):
     """Message destiné à l'interface. Ne pas y recopier le détail d'une erreur du SDK."""
 
 
+def _router_error(code: object) -> str:
+    if str(code) in ("401", "403", "invalid_api_key"):
+        return "Accès OpenRouter refusé. Vérifiez votre clé OPENROUTER_API_KEY et les autorisations du compte."
+    if str(code) in ("402", "429", "rate_limit_exceeded", *QUOTA_CODES):
+        return ROUTER_LIMIT
+    if str(code) in ("404", "502", "503"):
+        return "Aucun modèle gratuit compatible n’est disponible sur OpenRouter. Réessayez plus tard ou continuez en local."
+    return "OpenRouter n’a pas pu traiter cette demande avec un modèle gratuit. Réessayez ou continuez en local."
+
+
 def _context(project: Project, confirm: bool) -> list[dict[str, Any]]:
     # Les anciens tours peuvent porter des règles périmées. Le besoin confirmé fait foi.
     data = project.model_dump(include={"name", "need"})
+    # Ce champ est réservé au bouton de confirmation et absent du contrat de l’outil.
+    data["need"].pop("confirmed", None)
     if not confirm:
         data.update(project.model_dump(include={"description", "problem", "context"}))
         data["features"] = {f.id: f.name for f in project.features}
@@ -72,6 +96,7 @@ def _stream(
     params: dict[str, Any],
     deadline: float,
     on_text: TextCallback | None,
+    backend: Provider,
 ) -> Response:
     remaining = deadline - monotonic()
     if remaining <= 0:
@@ -90,6 +115,12 @@ def _stream(
             ):
                 return event.response
             elif event.type in ("error", "response.failed", "response.incomplete"):
+                error = getattr(getattr(event, "response", None), "error", None)
+                code = getattr(error or event, "code", None)
+                if backend == "openrouter":
+                    raise ProviderError(_router_error(code))
+                if code in QUOTA_CODES:
+                    raise ProviderError(CREDITS)
                 raise ProviderError(INVALID)
     raise ProviderError(INVALID)
 
@@ -100,6 +131,7 @@ def _turn(
     model: str,
     confirm: bool,
     on_text: TextCallback | None,
+    backend: Provider,
 ) -> str:
     history = _context(project, confirm)
     instructions = prompts.SYSTEM + (
@@ -125,7 +157,9 @@ def _turn(
                 tool_choice="required" if required else "auto",
                 parallel_tool_calls=False,
             )
-        response = _stream(client, params, deadline, None if required else on_text)
+        response = _stream(
+            client, params, deadline, None if required else on_text, backend
+        )
         if any(
             item.type not in {"function_call", "message", "reasoning"}
             for item in response.output
@@ -175,18 +209,35 @@ def respond(
     *,
     api_key: str,
     model: str,
+    backend: Provider = "openai",
     confirm: bool = False,
     on_text: TextCallback | None = None,
 ) -> str:
     """Le contrôleur conserve les messages et autorise explicitement la génération."""
+    if backend not in ENDPOINTS:
+        raise ProviderError("Fournisseur IA inconnu.")
     if not api_key.strip():
         raise ProviderError(
-            "Clé manquante. Renseignez AI_API_KEY dans .env ou lancez la démonstration."
+            f"Clé manquante. Renseignez {KEY_NAMES[backend]} ou lancez la démonstration."
         )
+    if backend == "openrouter" and model.strip() != FREE_MODEL:
+        raise ProviderError("Seul le modèle gratuit openrouter/free est autorisé.")
+    if api_key.strip().startswith("sk-") and api_key.strip().startswith("sk-or-") != (
+        backend == "openrouter"
+    ):
+        raise ProviderError(f"Vérifiez la clé dédiée à {LABELS[backend]}.")
     if not model.strip():
         raise ProviderError("Renseignez le modèle OpenAI dans AI_MODEL.")
     if confirm and not (project.need.confirmed and project.need.ready):
         raise ProviderError("Clarifiez et confirmez le besoin avant la génération.")
+    if confirm:
+        try:
+            check_plan(project.need)
+        except ValueError as exc:
+            raise ProviderError(
+                "Complétez le plan de données dans la conversation avant de confirmer. "
+                + str(exc)
+            ) from None
     draft = project.model_copy(deep=True)
     if confirm:
         draft.reviewed = []
@@ -195,11 +246,11 @@ def respond(
     try:
         with OpenAI(
             api_key=api_key.strip(),
-            base_url="https://api.openai.com/v1",
+            base_url=ENDPOINTS[backend],
             timeout=REQUEST_SECONDS,
             max_retries=0,
         ) as client:
-            text = _turn(client, draft, model.strip(), confirm, on_text)
+            text = _turn(client, draft, model.strip(), confirm, on_text, backend)
         if confirm and (
             not all((draft.requirements, draft.features, draft.database, draft.sql))
             or draft.report.errors
@@ -211,21 +262,31 @@ def respond(
     except ProviderError:
         raise
     except AuthenticationError:
+        if backend == "openrouter":
+            raise ProviderError(_router_error(401)) from None
         raise ProviderError("Clé OpenAI refusée. Vérifiez AI_API_KEY.") from None
-    except RateLimitError:
-        raise ProviderError(
-            "Quota ou limite OpenAI atteint. Vérifiez vos crédits ou réessayez plus tard."
-        ) from None
     except (APITimeoutError, httpx.TimeoutException):
         raise ProviderError(TIMEOUT) from None
     except (APIConnectionError, httpx.TransportError):
         raise ProviderError(
-            "OpenAI est inaccessible. Vérifiez votre connexion puis réessayez."
+            f"{LABELS[backend]} est inaccessible. Vérifiez votre connexion puis réessayez."
         ) from None
-    except APIStatusError:
-        raise ProviderError(
-            "Requête OpenAI refusée. Vérifiez AI_MODEL et votre accès puis réessayez."
-        ) from None
+    except APIError as exc:
+        # Le SDK signale aussi certaines erreurs au milieu d’un flux HTTP 200.
+        if backend == "openrouter":
+            code = exc.status_code if isinstance(exc, APIStatusError) else exc.code
+            raise ProviderError(_router_error(code)) from None
+        if exc.code in QUOTA_CODES:
+            raise ProviderError(CREDITS) from None
+        if isinstance(exc, RateLimitError):
+            raise ProviderError(
+                "Quota ou limite OpenAI atteint. Vérifiez vos crédits ou réessayez plus tard."
+            ) from None
+        if isinstance(exc, APIStatusError):
+            raise ProviderError(
+                "Requête OpenAI refusée. Vérifiez AI_MODEL et votre accès puis réessayez."
+            ) from None
+        raise ProviderError(INVALID) from None
     except (
         OpenAIError,
         httpx.HTTPError,

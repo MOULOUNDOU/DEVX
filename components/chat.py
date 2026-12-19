@@ -1,12 +1,13 @@
-"""Navigation et bulles de la conversation DEVX."""
+"""Espace de discussion DEVX, historique et saisie des messages."""
 
 import re
+from base64 import b64encode
 from html import escape
 from pathlib import Path
 
 import streamlit as st
 
-from components.branding import devx_logo_image, devx_logo_path
+from components.branding import devx_logo_path
 from components.chat_copy import copy_reply
 from components.layout import go, link, progress, safe_label
 from components.session import recent, settings, user
@@ -67,17 +68,18 @@ def conversations():
 
 def conversation_header(p: Project | None) -> None:
     st.html(Path(__file__).with_name("chat.css"))
+    config = settings()
     local = p and (p.local_step or p.local_plan)
     mode = (
         "Démo guidée"
         if p and p.demo
-        else "OpenAI"
-        if settings().connected and not local
+        else config.label
+        if config.connected and not local
         else "Mode local"
     )
     tag = "h1" if p else "strong"
     title = escape(p.name) if p else "Assistant DEVX"
-    subtitle = ("Assistant DEVX · " if p else "") + mode
+    subtitle = ("DEVX · " if p else "") + escape(mode)
     with st.container(
         key="chat_header",
         horizontal=True,
@@ -87,12 +89,11 @@ def conversation_header(p: Project | None) -> None:
     ):
         html(
             '<div class="talk-title">'
-            + devx_logo_image("talk-mark", "", variant="mark")
-            + f'<div><{tag} title="{title}">{title}</{tag}><small>{subtitle}</small></div></div>'
+            f'<div><{tag} title="{title}">{title}</{tag}><small>{subtitle}</small></div></div>'
         )
         if st.button(
             "",
-            icon=":material/history:",
+            icon=":material/search:",
             type="tertiary",
             key="chat_history",
             help="Rechercher une conversation",
@@ -138,6 +139,31 @@ def conversation_header(p: Project | None) -> None:
         with st.container(width="content", key="chat_identity"):
             if st.button(user().initials, help="Mon profil", key="top_profile"):
                 go("profile")
+
+
+def introduction() -> None:
+    """Ruban vectoriel décoratif, sans ressource externe."""
+    strands = "".join(
+        f'<path d="M 4 {42 + i / 3} C 32 {42 - i}, 33 {-19 + i * 3}, 76 {39 + i / 2} '
+        f'S 121 {103 - i * 4}, 156 {37 - i / 3}"/>'
+        for i in range(24)
+    )
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 84" fill="none">'
+        '<defs><linearGradient id="devx-wave">'
+        '<stop stop-color="#18b9bb"/><stop offset=".48" stop-color="#1264da"/>'
+        '<stop offset="1" stop-color="#7254de"/></linearGradient></defs>'
+        '<g stroke="url(#devx-wave)" stroke-width="1.35" stroke-linecap="round">'
+        + strands
+        + "</g></svg>"
+    )
+    data = b64encode(svg.encode()).decode("ascii")
+    html(
+        f'<div class="talk-intro"><img alt="" src="data:image/svg+xml;base64,{data}">'
+        "<h1>Que souhaitez‑vous créer ?</h1>"
+        "<p>De votre idée au script SQL, construisons votre application étape par étape.</p>"
+        "</div>"
+    )
 
 
 def safe_markdown(text: str) -> str:
@@ -193,7 +219,6 @@ def composer(
             key=key,
             disabled=disabled,
             submit_mode="disable",
-            height=86 if welcome else 68,
         )
         with st.container(
             key="chat_tools",
@@ -203,9 +228,13 @@ def composer(
             wrap=False,
         ):
             if welcome:
+                has_context = bool(
+                    st.session_state.get("chat_notes")
+                    or st.session_state.get("chat_name")
+                )
                 with st.popover(
                     "Contexte",
-                    icon=":material/add:",
+                    icon=":material/check_circle:" if has_context else ":material/add:",
                     key="chat_context",
                     type="tertiary",
                 ):
@@ -229,10 +258,10 @@ def composer(
 
 def note(*, remote: bool) -> None:
     tip = (
-        "Les messages et le contexte sont envoyés à OpenAI. Évitez les données sensibles."
+        f"Les messages et le contexte sont transmis via {settings().label}. Évitez les données sensibles."
         if remote
         else "Vos projets sont enregistrés sur ce poste."
         if user().id
-        else "Mode invité · Sauvegardez le projet avant de quitter la page."
+        else "Mode invité · Pensez à télécharger votre projet avant de partir."
     )
     html('<div class="talk-foot">' + tip + "</div>")

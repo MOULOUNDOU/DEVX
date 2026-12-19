@@ -1,6 +1,6 @@
 import streamlit as st
 
-from components.layout import EXAMPLES, go, start_demo
+from components.layout import EXAMPLES, go, link, start_demo
 from components.session import begin, settings
 from components.ui import section_title
 
@@ -36,21 +36,26 @@ with form, st.container(border=True, key="panel_start"):
             context = st.text_area("Contexte (facultatif)", max_chars=2000)
         if config.connected:
             st.caption(
-                "L’idée et les précisions seront envoyées à OpenAI. Évitez les données sensibles."
+                f"Ouvrir l’assistant transmet votre idée et vos précisions via {config.label}. "
+                "Choisissez le mode local pour les garder sur ce poste."
             )
         else:
             st.caption(
                 "Mode local · Complétez une fiche de conception. Pour une bibliothèque, le scénario guidé s’ouvrira automatiquement."
             )
-        if st.form_submit_button(
+        submit = st.form_submit_button(
             "Ouvrir l’assistant",
             icon=":material/arrow_forward:",
             icon_position="right",
             type="primary",
             key="create_project",
-        ):
+        )
+        local = config.connected and st.form_submit_button(
+            "Continuer sans IA", key="create_local", icon=":material/computer:"
+        )
+        if submit or local:
             try:
-                begin(name, idea, problem=problem, context=context)
+                begin(name, idea, problem=problem, context=context, local=local)
                 go("assistant")
             except ValueError:
                 st.error(
@@ -58,6 +63,12 @@ with form, st.container(border=True, key="panel_start"):
                 )
 
 with help_panel, st.container(border=True, key="panel_inspiration"):
+    if not config.offline:
+        if not config.connected:
+            st.info(
+                f"{config.label} attend une clé. Ce projet démarrera en mode local."
+            )
+        link("settings", "Configurer OpenRouter ou OpenAI")
     st.header("Partir d’un exemple", anchor=False)
     st.caption("Sélectionnez un sujet pour remplir les deux premiers champs.")
     for i, name in enumerate(EXAMPLES):

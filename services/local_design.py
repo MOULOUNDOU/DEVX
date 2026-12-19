@@ -46,11 +46,23 @@ def _ask(project: Project, step: LocalStep, intro: str = "") -> None:
 
 def start_dialogue(project: Project) -> None:
     """Une question à la fois, avec les mêmes champs que dans la fiche."""
-    project.pending = ""
-    project.need.problem = project.problem
+    if project.demo or project.local_plan or project.need.confirmed:
+        raise ValueError("Ce projet ne peut pas démarrer une fiche locale.")
+    project.pending = project.failure = ""
+    project.suggestions = []
+    project.need.problem = project.need.problem or project.problem
+    step: LocalStep = "table"
+    if not project.need.problem:
+        step = "problem"
+    elif not project.need.actors:
+        step = "actors"
+    elif not project.need.objectives:
+        step = "objectives"
+    elif not project.need.rules:
+        step = "rules"
     _ask(
         project,
-        "actors" if project.problem else "problem",
+        step,
         "Je vais vous guider de l’idée au modèle de données. Vous pourrez vérifier le résumé avant de générer les documents.\n\n",
     )
 
@@ -192,6 +204,7 @@ def generate(project: Project) -> str:
             Feature(
                 id=f"F{i:02}",
                 name=objective,
+                objectives=[objective],
                 actor=need.actors[0],
                 priority="Haute",
                 description=f"{need.actors[0]} · {objective[:1].lower() + objective[1:]}.",

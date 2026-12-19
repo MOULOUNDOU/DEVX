@@ -2,6 +2,7 @@
 
 from uuid import uuid4
 
+from agent.coverage import check_plan
 from models.project import Project, now
 from tools.validator import verifier_resultats
 
@@ -15,6 +16,8 @@ def restore_project(data: bytes) -> Project:
         raise ValueError("La sauvegarde dépasse 5 Mo.")
     try:
         project = Project.model_validate_json(data)
+        if project.need.entities:
+            check_plan(project.need)
         if project.local_step and (
             project.demo
             or project.local_plan

@@ -14,7 +14,7 @@ def analyser_besoin(description: str, history: list[Message], proposed: Need) ->
     need = Need.model_validate(proposed.model_dump())
     need.confirmed = False
     for key, values in need.model_dump().items():
-        if isinstance(values, list):
+        if key != "entities" and isinstance(values, list):
             setattr(need, key, list(dict.fromkeys(values)))
     known = set(need.facts + need.rules + need.objectives + need.actors)
     for fact in known.intersection(need.assumptions):
@@ -46,6 +46,11 @@ def generer_cahier_charges(need: Need) -> dict[str, list[str]]:
         "Présentation du projet": need.facts.copy() or [need.problem],
         "Problématique": [need.problem],
         "Objectifs": need.objectives.copy(),
+        **(
+            {"Données et relations": [e.label() for e in need.entities]}
+            if need.entities
+            else {}
+        ),
         "Acteurs": need.actors.copy(),
         "Périmètre": [
             f"Le projet couvre les opérations confirmées pour {', '.join(need.actors)}.",

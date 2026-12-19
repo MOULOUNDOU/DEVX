@@ -150,21 +150,22 @@ def render_shell(current_page: str):
         ):
             exit_workspace()
         html('<div class="nav-foot">MindCraft · Groupe ISI Dakar</div>')
-    from components.auth import recovery_notice
 
     if current_page == "assistant":
         from components.chat import conversation_header
 
         conversation_header(project)
-        recovery_notice()
         return
+
     context = project.name if project else "Espace de conception"
+    config = settings()
+    remote = config.connected and not (
+        project and (project.demo or project.local_plan or project.local_step)
+    )
     if project and project.demo:
         mode = "Démo guidée · Sans IA connectée"
-    elif settings().connected and not (
-        project and (project.local_plan or project.local_step)
-    ):
-        mode = "OpenAI configuré"
+    elif remote:
+        mode = config.label
     else:
         mode = "Mode local"
     with st.container(
@@ -178,7 +179,7 @@ def render_shell(current_page: str):
             f'<div class="dx-context">{svg_icon("folder", 18)}<span>{escape(context)}</span></div>'
         )
         with st.container(width="content", key="top_mode"):
-            html(badge(mode, "green" if mode == "OpenAI configuré" else "blue"))
+            html(badge(mode, "green" if remote else "blue"))
         if st.button(
             str(unread) if unread and person.notify else "",
             icon=":material/notifications:",
@@ -205,7 +206,6 @@ def render_shell(current_page: str):
                 help="Mon profil",
             ):
                 go("profile")
-    recovery_notice()
 
 
 def get_project(page: str) -> Project:

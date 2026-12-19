@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from models.database_schema import Database
+from models.database_schema import Database, Identifier
 
 
 def now() -> datetime:
@@ -27,7 +27,20 @@ class Message(Record):
     created_at: datetime = Field(default_factory=now)
 
 
+class Entity(Record):
+    """Table proposée dans le résumé avant la génération."""
+
+    name: Identifier
+    fields: list[Identifier] = Field(min_length=1, max_length=64)
+    parents: list[Identifier] = Field(max_length=63)
+
+    def label(self) -> str:
+        links = " → " + ", ".join(self.parents) if self.parents else ""
+        return f"{self.name} ({', '.join(self.fields)}){links}"
+
+
 class Need(Record):
+    entities: list[Entity] = Field(default_factory=list, max_length=32)
     problem: str = Field(default="", max_length=3000)
     objectives: Items = []
     actors: Items = []
@@ -61,6 +74,7 @@ class Feature(Record):
     actor: Text
     priority: Priority
     rules: Items = []
+    objectives: Items = []
     validated: bool = False
 
 

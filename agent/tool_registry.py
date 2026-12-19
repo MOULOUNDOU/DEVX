@@ -7,6 +7,7 @@ from jsonschema import Draft202012Validator
 from openai.types.responses import FunctionToolParam
 from pydantic import BaseModel, Field
 
+from agent.coverage import check_plan
 from models.database_schema import Database
 from models.project import Feature, Need, Project
 from tools.database import creer_schema_bd
@@ -121,17 +122,32 @@ def execute(
         raise ValueError("Outil indisponible à cette étape.")
     if confirm and not (project.need.confirmed and project.need.ready):
         raise ValueError("Le besoin doit être confirmé.")
+    if confirm:
+        check_plan(project.need)
     if not isinstance(arguments, str) or len(arguments) > 64_000:
         raise ValueError("Arguments incorrects ou trop longs.")
     obj = json.loads(arguments, object_pairs_hook=_unique_fields)
     schema = TOOLS[name]["parameters"]
-    if not schema or not Draft202012Validator(schema).is_valid(obj):
+    if not schema:
         raise ValueError("Arguments incompatibles avec le schéma de l’outil.")
+    issue = next(iter(Draft202012Validator(schema).iter_errors(obj)), None)
+    if issue:
+        # Renvoyer le chemin et la règle pour guider le second essai, sans les valeurs.
+        hint = f"{issue.json_path} — {issue.validator}"
+        if issue.validator == "required":
+            missing = [k for k in issue.validator_value if k not in issue.instance]
+            hint += " — champs manquants " + ", ".join(missing)
+        elif issue.validator == "additionalProperties" and isinstance(
+            issue.schema, dict
+        ):
+            hint += " — propriétés autorisées " + ", ".join(issue.schema["properties"])
+        raise ValueError(f"Arguments incompatibles avec le schéma de l’outil. {hint}")
 
     result: Any
     if name == ANALYZE:
         analysis = Analysis.model_validate(obj, strict=True)
         need = analyser_besoin(project.description, project.messages, analysis.need)
+        check_plan(need)
         project.revise(need)
         project.suggestions = [
             s.strip()[:300] for s in analysis.suggestions if s.strip()

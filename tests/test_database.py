@@ -8,7 +8,14 @@ from pydantic import ValidationError
 
 from models.database_schema import Column, Database, Table
 from models.project import Feature, Need
-from tools.database import creer_schema_bd, diagram, relations, validate_database
+from tools.database import (
+    associations,
+    creer_schema_bd,
+    diagram,
+    relations,
+    validate_database,
+)
+from tools.model_diagrams import model_dot
 from tools.sql_generator import generer_sql
 
 
@@ -114,6 +121,8 @@ def test_validation_apres_edition_en_memoire(db: Database):
         generer_sql(db)
     with pytest.raises(ValueError):
         diagram(db)
+    with pytest.raises(ValueError):
+        model_dot(db, conceptual=True)
 
 
 @pytest.mark.parametrize(
@@ -156,6 +165,44 @@ def test_diagramme_et_cardinalites(db: Database):
     assert any(
         "0..1 cible" in line and "0..1 ligne par" in line for line in relations(db)
     )
+
+
+def test_mcd_distingue_les_roles_et_les_participations(db: Database):
+    db.tables[0].columns.append(
+        Column(
+            name="remplacement_id",
+            type="INTEGER",
+            nullable=True,
+            unique=True,
+            references="exemplaires.id",
+        )
+    )
+    links = {a.field: a for a in associations(db)}
+    required = links["exemplaire_id"]
+    optional = links["remplacement_id"]
+    assert (required.source_card, required.target_card) == ("1,1", "0,N")
+    assert (optional.source_card, optional.target_card) == ("0,1", "0,1")
+    mcd = model_dot(db, conceptual=True, focus="emprunts")
+    assert "A pour exemplaire" in mcd and "A pour remplacement" in mcd
+    assert "t_livres" not in mcd and "t_exemplaires" in mcd
+    assert "exemplaire_id" not in mcd and "INTEGER" not in mcd
+    assert mcd.count("<U>id</U>") == 2 and mcd.count('label="0,1"') == 2
+    schema = model_dot(db, conceptual=False)
+    assert "t_exemplaires:ref_id:e -> t_emprunts:key_remplacement_id:w" in schema
+    assert "FK UK" in schema and "<B></B>" not in schema
+
+
+def test_mcd_identifiant_partage_et_entite_isolee(db: Database):
+    db.tables[0].columns[0].references = "livres.id"
+    db.tables[0].columns.pop(1)
+    db.tables[1].columns.pop(1)
+    (link,) = associations(db)
+    assert (link.source_card, link.target_card) == ("1,1", "0,1")
+    mcd = model_dot(db, conceptual=True)
+    assert mcd.count("<U>id</U>") == 3
+    assert "Dépend de" in mcd
+    isolated = model_dot(db, conceptual=True, focus="exemplaires")
+    assert "t_exemplaires" in isolated and " -> " not in isolated
 
 
 def test_sql_reproductible_en_memoire(db: Database):

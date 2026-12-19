@@ -18,11 +18,22 @@ def user() -> Account:
 
 def settings() -> Settings:
     # Un invité ne peut jamais utiliser la clé du poste.
-    return Settings.load() if user().id else Settings(offline=True)
+    if not user().id:
+        return Settings(offline=True)
+    return Settings.load(
+        st.session_state.get("devx_provider"),
+        router_key=st.session_state.get("_router_key", ""),
+    )
 
 
 def begin(
-    name: str, idea: str, *, problem="", context="", guided: bool | None = None
+    name: str,
+    idea: str,
+    *,
+    problem="",
+    context="",
+    guided: bool | None = None,
+    local: bool = False,
 ) -> None:
     offline = not settings().connected
     demo = (
@@ -31,7 +42,7 @@ def begin(
         else guided
     )
     project = new_project(name, idea, problem=problem, context=context, demo=demo)
-    if offline and not demo:
+    if (local or offline) and not demo:
         start_dialogue(project)
     save(project)
 

@@ -142,6 +142,39 @@ def test_isolated_projects_and_recovery_during_discussion():
     assert len(p.messages) == 4 and not p.need.actors
 
 
+def test_chat_switching_keeps_each_project_and_its_messages(monkeypatch):
+    monkeypatch.setenv("DEMO_MODE", "true")
+    app = AppTest.from_file(str(APP), default_timeout=30).run()
+    app.button("guest").click().run()
+    navigation = [item.proto.page for item in app.sidebar.page_link]
+    assert navigation.count(PAGES["assistant"][2]) == 1
+    app.switch_page("app_pages/assistant.py").run()
+    assert [item.proto.page for item in app.sidebar.page_link] == navigation
+    app.button("ex_0").click().run()
+    assert [item.proto.page for item in app.sidebar.page_link] == navigation
+    assert [btn.key for btn in app.sidebar.button] == ["nav_create", "logout"]
+    demo = app.session_state["active"]
+    messages = list(app.session_state["projects"][demo].messages)
+    app.button("new_conversation").click().run()
+    assert app.session_state["active"] is None
+    app.text_input("chat_name").set_value("Équipe de gestion").run()
+    app.chat_input("idea_chat").set_value("Suivre les articles du magasin").run()
+    stock = app.session_state["active"]
+    assert (
+        stock != demo
+        and app.session_state["projects"][stock].name == "Équipe de gestion"
+    )
+    app.button("chat_history").click().run()
+    app.button("chat_open_" + demo).click().run()
+    assert not app.exception and app.session_state["active"] == demo
+    assert app.session_state["projects"][demo].messages == messages
+    app.button("new_conversation").click().run()
+    assert not app.text_input("chat_name").value
+    app.button("chat_history").click().run()
+    app.button("chat_open_" + stock).click().run()
+    assert not app.exception and app.session_state["active"] == stock
+
+
 def test_streamlit_creation_confirmation_and_pages(monkeypatch):
     monkeypatch.setenv("DEMO_MODE", "true")
     app = AppTest.from_file(str(APP), default_timeout=30).run()

@@ -30,6 +30,92 @@ def profile(email=EMAIL):
     return accounts.Account(first="Awa", last="Ndiaye", email=email, school="ISI")
 
 
+def test_router_session_choice_and_private_test(monkeypatch):
+    from agent import provider
+
+    calls = []
+
+    def analyze(p, **kwargs):
+        calls.append((kwargs["backend"], kwargs["model"], kwargs["api_key"]))
+        p.trace.append("analyser_besoin")
+        return "Test terminé"
+
+    monkeypatch.setenv("DEMO_MODE", "false")
+    monkeypatch.setenv("AI_PROVIDER", "openrouter")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    monkeypatch.setenv("AI_API_KEY", "secret-openai")
+    monkeypatch.setattr(provider, "respond", analyze)
+    accounts.register(profile(), PASSWORD)
+    app = client()
+    app.text_input("login_email").set_value(EMAIL)
+    app.text_input("login_password").set_value(PASSWORD)
+    app.button("login_submit").click().run()
+    app.switch_page("app_pages/settings.py").run()
+    assert not app.exception
+    assert app.segmented_control("devx_provider").value == "openrouter"
+    app.text_input("router_token").set_value("sk-or-test")
+    app.button("use_router_key").click().run()
+    assert not app.exception and not calls
+    app.button("test_router").click().run()
+    assert app.success and not app.session_state["projects"]
+    assert calls == [("openrouter", "openrouter/free", "sk-or-test")]
+    app.segmented_control("devx_provider").set_value("openai").run()
+    assert not app.exception and not any(b.key == "test_router" for b in app.button)
+    app.button("nav_create").click().run()
+    assert any("OpenAI" in c.value for c in app.caption)
+    app.switch_page("app_pages/settings.py").run()
+    app.segmented_control("devx_provider").set_value("openrouter").run()
+    app.button("nav_create").click().run()
+    app.button("example_2").click().run()
+    app.button("create_project").click().run()
+    assert not app.exception and len(calls) == 2 and calls[1] == calls[0]
+    p = app.session_state["projects"][app.session_state["active"]]
+    assert "sk-or-test" not in p.model_dump_json()
+    app.button("logout").click().run()
+    assert (
+        "_router_key" not in app.session_state
+        and "devx_provider" not in app.session_state
+    )
+
+
+@pytest.mark.parametrize("direct", [True, False])
+def test_local_choice_and_recovery_with_ai_configured(monkeypatch, direct):
+    from agent import provider
+
+    calls = []
+
+    def exhausted(*args, **kwargs):
+        calls.append(True)
+        raise provider.ProviderError(provider.CREDITS)
+
+    monkeypatch.setenv("DEMO_MODE", "false")
+    monkeypatch.setenv("AI_PROVIDER", "openai")
+    monkeypatch.setenv("AI_API_KEY", "test")
+    monkeypatch.setattr(provider, "respond", exhausted)
+    accounts.register(profile(), PASSWORD)
+    app = client()
+    app.text_input("login_email").set_value(EMAIL)
+    app.text_input("login_password").set_value(PASSWORD)
+    app.button("login_submit").click().run()
+    app.button("nav_create").click().run()
+    app.button("example_2").click().run()
+    app.button("create_local" if direct else "create_project").click().run()
+    pid = app.session_state["active"]
+    if not direct:
+        assert app.error[0].value == provider.CREDITS
+        app.button("continue_local").click().run()
+    assert not app.exception and not app.error
+    app.button("local_save").click().run()
+    app.button("confirm").click().run()
+    project = app.session_state["projects"][pid]
+    assert project.progress == 100 and '"articles"' in project.sql
+    assert project.messages[0].content == project.description
+    assert app.session_state["active"] == pid
+    app.switch_page("app_pages/sql_generator.py").run()
+    assert not app.exception and app.download_button("download_bundle")
+    assert len(calls) == (0 if direct else 1)
+
+
 def test_password_storage_recovery_and_invalidation():
     user, code = accounts.register(profile(), PASSWORD)
     assert accounts.authenticate(EMAIL.upper(), PASSWORD) == user

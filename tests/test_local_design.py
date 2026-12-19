@@ -36,7 +36,9 @@ def test_local_generation_and_portable_delivery():
     assert p.database and 'CREATE TABLE "dossiers"' in p.sql
     with ZipFile(BytesIO(bundle(p))) as archive:
         assert archive.testzip() is None
-        assert len(archive.namelist()) == 5
+        assert len(archive.namelist()) == 7
+        assert b"Dossiers" in archive.read("04-mcd.dot")
+        assert b"INTEGER" in archive.read("04-schema.dot")
         assert p.sql == archive.read("05-schema.sql").decode()
         assert (
             "Une référence par dossier"

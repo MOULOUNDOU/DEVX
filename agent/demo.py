@@ -31,6 +31,9 @@ ACCESS = (
 )
 LATE_RULE = "Un prêt non rendu est en retard dès que la date prévue est dépassée."
 NO_ALERT = "Les retards ne font pas l’objet d’un signalement."
+LOANS = "Consulter la disponibilité des livres et suivre les prêts et retours."
+CATALOG = "Gérer le catalogue et les exemplaires physiques."
+OVERDUE = "Lister les prêts en retard."
 State = dict[str, str]
 
 
@@ -160,12 +163,10 @@ def _summary(state: State, questions: list[str], context: str) -> Need:
             need.actors.append("Enseignant")
         if "permission" in state:
             need.rules.append(ACCESS)
-        need.objectives.append(
-            "Consulter la disponibilité des livres et suivre les prêts et retours."
-        )
+        need.objectives.append(LOANS)
         need.assumptions.append("Chaque lecteur possède un matricule unique.")
     if "catalog" in state:
-        need.objectives.append("Gérer le catalogue et les exemplaires physiques.")
+        need.objectives.append(CATALOG)
         need.facts.append(f"Catalogue à suivre — {state['catalog']}.")
         detail = " et une seule catégorie" if state["catalog"] == CATALOGS[0] else ""
         need.assumptions.append(
@@ -175,7 +176,7 @@ def _summary(state: State, questions: list[str], context: str) -> Need:
         need.rules.append(_loan(state))
     if "late" in state:
         if state["late"] == ALERTS[0]:
-            need.objectives.append("Lister les prêts en retard.")
+            need.objectives.append(OVERDUE)
             need.rules.append(LATE_RULE)
         else:
             need.rules.append(NO_ALERT)
@@ -218,6 +219,7 @@ def _features(need: Need, state: State) -> list[Feature]:
             id="F01",
             actor=STAFF,
             name="Gérer le catalogue",
+            objectives=[CATALOG],
             priority="Haute",
             description=state["catalog"] + ".",
             rules=[ACCESS],
@@ -226,6 +228,7 @@ def _features(need: Need, state: State) -> list[Feature]:
             id="F02",
             actor=STAFF,
             name="Enregistrer un emprunt",
+            objectives=[LOANS],
             priority="Haute",
             description="Associer un lecteur à un exemplaire disponible, dater le prêt et calculer son échéance.",
             rules=[ACCESS, _loan(state)],
@@ -234,6 +237,7 @@ def _features(need: Need, state: State) -> list[Feature]:
             id="F03",
             actor=STAFF,
             name="Enregistrer un retour",
+            objectives=[LOANS],
             priority="Haute",
             description="Renseigner la date du retour pour rendre l’exemplaire à nouveau disponible.",
             rules=[ACCESS, NO_ALERT] if state["late"] == ALERTS[1] else [ACCESS],
@@ -247,6 +251,7 @@ def _features(need: Need, state: State) -> list[Feature]:
                     actor=actor,
                     priority="Haute",
                     name=f"Consulter le catalogue et ses prêts ({actor.lower()})",
+                    objectives=[LOANS],
                     description="Repérer les exemplaires disponibles et consulter ses propres dates de retour.",
                     rules=[ACCESS],
                 )
@@ -257,6 +262,7 @@ def _features(need: Need, state: State) -> list[Feature]:
                 id="F06",
                 actor=STAFF,
                 name="Lister les retards",
+                objectives=[OVERDUE],
                 priority="Moyenne",
                 description="Filtrer les emprunts ouverts dont l’échéance est passée.",
                 rules=[LATE_RULE],

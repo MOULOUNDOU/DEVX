@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from pydantic import ValidationError
 
+from config.ai import FREE_MODEL, KEY_NAMES, LABELS, Provider
 from models.database_schema import Database
 from models.project import Feature, Message, Project, now
 from tools.database import creer_schema_bd
@@ -19,15 +20,30 @@ class Settings:
     key: str = field(default="", repr=False)
     model: str = "gpt-4.1-mini"
     offline: bool = False
+    provider: Provider = "openai"
 
     @classmethod
-    def load(cls):
+    def load(cls, selected: str | None = None, *, router_key: str = ""):
+        choice = selected or os.getenv("AI_PROVIDER", "openrouter").strip().lower()
+        # Seul un choix explicite autorise l’usage du fournisseur payant.
+        provider: Provider = "openai" if choice == "openai" else "openrouter"
+        key = os.getenv(KEY_NAMES[provider], "").strip()
+        if provider == "openrouter":
+            key = router_key.strip() or key
+            model = os.getenv("OPENROUTER_MODEL", "").strip() or FREE_MODEL
+        else:
+            model = os.getenv("AI_MODEL", "").strip() or "gpt-4.1-mini"
         return cls(
-            os.getenv("AI_API_KEY", "").strip(),
-            os.getenv("AI_MODEL", "").strip() or "gpt-4.1-mini",
-            os.getenv("DEMO_MODE", "false").strip().lower()
+            key=key,
+            model=model,
+            provider=provider,
+            offline=os.getenv("DEMO_MODE", "false").strip().lower()
             not in ("0", "no", "false", "off"),
         )
+
+    @property
+    def label(self) -> str:
+        return LABELS[self.provider]
 
     @property
     def connected(self):
@@ -91,7 +107,7 @@ def process(
             reply = respond(draft, confirm=confirm)
         else:
             if not settings.connected:
-                p.failure = "Mode IA indisponible. Vérifiez AI_API_KEY et DEMO_MODE dans .env puis redémarrez DEVX."
+                p.failure = f"{settings.label} indisponible. Vérifiez {KEY_NAMES[settings.provider]} et DEMO_MODE dans les paramètres de DEVX."
                 return p
             from agent import provider
 
@@ -100,6 +116,7 @@ def process(
                     draft,
                     api_key=settings.key,
                     model=settings.model,
+                    backend=settings.provider,
                     confirm=confirm,
                     on_text=on_text,
                 )

@@ -37,15 +37,21 @@ python3 -m venv .venv
 | Parcours | Utilisation |
 |---|---|
 | Démo guidée | **Tableau de bord → Lancer la démo**. Choisissez les règles d’une bibliothèque universitaire et confirmez le résumé. Le parcours se déroule entièrement sur le poste. |
-| Projet libre en local | **Nouveau projet**. Renseignez une idée ou sélectionnez un exemple, puis complétez la fiche dans l’assistant. La fiche propose une fonction par opération, attribuée au premier acteur, et une première table avec des champs texte. Ajustez les rôles, les types et les relations dans les éditeurs. |
-| Projet libre avec OpenAI | Avec un compte et une configuration active, dialoguez avec l’assistant. Relisez les hypothèses avant de valider la génération. Les invités et la démo restent en mode local. |
+| Projet libre en local | **Nouveau projet**. Renseignez une idée ou sélectionnez un exemple. Si un fournisseur IA est configuré, choisissez **Continuer sans IA**. Complétez la fiche dans l’assistant. Elle propose une fonction par opération, attribuée au premier acteur, et une première table avec des champs texte. Ajustez les rôles, les types et les relations dans les éditeurs. |
+| Projet libre avec OpenRouter ou OpenAI | Avec un compte et une configuration active, dialoguez avec l’assistant. Relisez les hypothèses, les tables, les champs et les liens avant de confirmer. Les invités et la démo restent en mode local. |
 
 Le bouton **Confirmer et générer** prépare les cinq livrables. Une modification du besoin retire ceux qui dépendent de la version précédente. Après avoir modifié une fonctionnalité, revoyez le modèle pour régénérer le SQL. DEVX n’exécute jamais le script produit.
+
+Pour les nouveaux projets avec IA, DEVX vérifie que chaque fonctionnalité reprend un objectif, que tous les objectifs et toutes les règles sont couverts et que les tables, les champs et les liens correspondent au résumé. Pour changer ce périmètre, décrivez la correction dans la conversation avant de confirmer à nouveau. Les types et les contraintes de colonnes restent modifiables dans l’éditeur.
+
+Si l’API refuse une demande avant la confirmation du projet, **Continuer sans IA** garde la conversation et ouvre la fiche locale. Vérifiez les réponses reprises et précisez la première table. La fiche locale remplace le plan proposé par l’IA une fois enregistrée.
 
 ### Récupérer les fichiers
 
 - Depuis **Mes projets → Exporter**, téléchargez une sauvegarde `.devx.json` avec la conversation. **Importer un projet** accepte une sauvegarde de 5 Mo maximum et crée une copie à relire. Aucun appel à l’IA ne part à l’import.
-- Depuis **Générateur SQL → Dossier complet (.zip)**, récupérez trois fichiers Markdown, le modèle JSON et le script SQL. Le dossier ne contient ni l’historique de discussion ni les informations de compte.
+- Depuis **Modèle de données**, consultez le modèle conceptuel de données (MCD) ou le schéma relationnel. Choisissez une entité pour isoler ses liens directs. Le bouton d’export enregistre la vue affichée au format Graphviz (.dot).
+- Le MCD est une proposition déduite du schéma. Chaque table conserve son identifiant et chaque référence devient une association. Une référence facultative donne 0,1 au lieu de 1,1. Dans l’autre sens, une référence unique donne 0,1 au lieu de 0,N. Vérifiez les noms des associations et les participations minimales avec les règles métier.
+- Depuis **Générateur SQL → Dossier complet (.zip)**, récupérez trois fichiers Markdown, le modèle JSON, les deux diagrammes complets (.dot) et le script SQL. Le dossier ne contient ni l’historique de discussion ni les informations de compte.
 - Pour un fichier individuel, utilisez **Télécharger** dans le livrable correspondant.
 
 ## Données et accès
@@ -58,7 +64,26 @@ Les mots de passe sont traités par scrypt avec un sel aléatoire par compte. Le
 
 ## Mode IA facultatif
 
-Copiez `.env.example` sous le nom `.env` sans remplacer une configuration existante. Renseignez `AI_API_KEY` et un modèle accessible dans `AI_MODEL`, puis réglez `DEMO_MODE=false`. Redémarrez DEVX et créez un nouveau projet libre. Ne publiez jamais ce fichier. La configuration est commune aux comptes locaux de cette installation. Le service reçoit le besoin, des éléments du projet et le contexte de discussion nécessaire. Les appels peuvent être facturés. Évitez les données sensibles.
+### Tester gratuitement avec OpenRouter
+
+1. Connectez-vous avec un compte local et ouvrez **Paramètres → Assistant et génération**.
+2. Sélectionnez **OpenRouter gratuit**. [Créez une clé OpenRouter](https://openrouter.ai/keys), saisissez-la dans le champ masqué puis choisissez **Utiliser cette clé**. La clé de session est effacée à la déconnexion.
+3. Cliquez sur **Tester OpenRouter**. DEVX envoie une idée fictive et vérifie que le modèle appelle l’outil d’analyse. Ce test ne lit aucun projet existant et ne crée aucune sauvegarde.
+4. Créez un projet libre. Le [routeur gratuit](https://openrouter.ai/openrouter/free) choisit un modèle disponible à chaque requête. Un tour peut consommer plusieurs requêtes du quota gratuit. En cas d’échec, DEVX ne bascule pas sur OpenAI.
+
+### Configuration du poste
+
+Copiez `.env.example` sous le nom `.env` sans remplacer une configuration existante. Les clés du poste sont partagées par les comptes locaux. Ne publiez jamais ce fichier. Redémarrez DEVX après modification.
+
+| Variable | Utilisation |
+|---|---|
+| `AI_PROVIDER=openrouter` | Choix initial gratuit. Pour utiliser OpenAI par défaut, indiquez explicitement `openai`. |
+| `OPENROUTER_MODEL=openrouter/free` | Routeur gratuit par défaut. DEVX refuse toute autre valeur avant l’appel réseau. |
+| `OPENROUTER_API_KEY` | Clé OpenRouter du poste, facultative si vous saisissez une clé de session. |
+| `AI_API_KEY` et `AI_MODEL` | Clé et modèle réservés à OpenAI. Les appels peuvent être facturés. |
+| `DEMO_MODE=false` | Autorise les fournisseurs configurés. La valeur `true` désactive les deux. |
+
+Même si une clé OpenAI était déjà configurée, choisissez **OpenAI** dans les paramètres pour l’utiliser. Le choix de session concerne aussi les prochains messages des projets existants. Le service choisi et, dans le cas d’OpenRouter, le fournisseur du modèle reçoivent le besoin et le contexte utile. Évitez les données sensibles. Les projets commencés avec la fiche locale restent locaux.
 
 ## Architecture et vérification
 

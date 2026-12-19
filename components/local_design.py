@@ -61,6 +61,11 @@ def local_brief(p: Project):
         st.caption(
             "Sans IA, DEVX utilise vos réponses pour préparer une première version modifiable. Saisissez un acteur et une opération par ligne."
         )
+        if need.entities:
+            st.warning(
+                "La fiche locale remplacera le plan proposé par l’IA par une première table. "
+                "Vous pourrez ajouter d’autres tables et leurs relations dans le modèle de données."
+            )
         with st.form("local_" + p.id, border=False):
             problem = st.text_input(
                 "Problème à résoudre",

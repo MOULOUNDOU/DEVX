@@ -20,6 +20,12 @@ def test_modifier_une_table_met_a_jour_les_references_et_le_script():
     app.session_state["active"] = p.id
     app.switch_page("app_pages/data_model.py").run()
     assert not app.exception and app.download_button(key="download_model")
+    assert app.download_button(key="download_mcd")
+    app.selectbox("focus_mcd").select("livres").run()
+    assert not app.exception and len(app.dataframe[0].value) == 3
+    app.session_state["model_views"] = "Schéma relationnel"
+    app.run()
+    assert not app.exception and app.download_button(key="download_schema")
     app.session_state["model_views"] = "Tables"
     app.run()
     assert p.database and len(app.dataframe) == len(p.database.tables)
@@ -72,6 +78,7 @@ def test_un_changement_de_fonctionnalite_suspend_le_telechargement():
     app.switch_page("app_pages/sql_generator.py").run()
     assert app.warning and not app.download_button
     app.switch_page("app_pages/data_model.py").run()
+    assert app.download_button("download_mcd").disabled
     app.button(key="recheck_model").click().run()
     assert not app.exception and not p.stale and p.sql
     p.sql += "-- modification externe"

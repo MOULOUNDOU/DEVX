@@ -6,10 +6,11 @@ from typing import Any, get_args
 import streamlit as st
 
 from components.layout import get_project, review, save
+from components.model_view import model_view
 from models.database_schema import Column, Database, SQLType
 from models.project import Project
 from services.project_service import update_model
-from tools.database import diagram, relations, validate_database
+from tools.database import validate_database
 
 
 def _apply(project: Project, raw: str) -> None:
@@ -153,7 +154,6 @@ if issues:
     for issue in issues:
         st.text(issue)
 
-links = [] if issues else relations(db)
 with st.container(
     horizontal=True, vertical_alignment="center", horizontal_alignment="distribute"
 ):
@@ -167,7 +167,7 @@ with st.container(
         for n, label in counts:
             st.badge(f"{n} {label}{'s' if n > 1 else ''}", color="gray")
     st.download_button(
-        "Télécharger le modèle",
+        "Télécharger le JSON",
         raw,
         file_name="modele.json",
         mime="application/json",
@@ -177,64 +177,61 @@ with st.container(
         disabled=bool(issues) or project.stale,
     )
 
-graph, fields, edit = st.tabs(
-    ["Diagramme", "Tables", "Modifier"], key="model_views", on_change="rerun"
+mcd, graph, fields, edit = st.tabs(
+    ["MCD", "Schéma relationnel", "Tables", "Modifier"],
+    key="model_views",
+    on_change="rerun",
 )
-if graph.open and not issues:
-    with graph:
-        left, right = st.columns([1.55, 1], gap="medium")
-        with left, st.container(border=True, key="dx_model"):
-            st.header("Diagramme entité-relation", anchor=False)
-            st.caption("PK · Clé primaire　 FK · Clé étrangère　 UK · Unicité")
-            st.mermaid_chart(
-                diagram(db),
-                alt=f"{len(db.tables)} tables reliées par {len(links)} clés étrangères. "
-                "Le détail des relations figure dans la liste des cardinalités.",
-            )
-        with right, st.container(border=True, key="dx_model_links"):
-            st.header("Relations et cardinalités", anchor=False)
-            if not links:
-                st.caption("Aucune clé étrangère dans ce modèle.")
-            for relation in links:
-                name, _, counts = relation.partition(" (")
-                st.markdown(f"`{name}`")
-                st.caption(counts.rstrip(")"))
-            if links:
-                st.divider()
-                st.caption(
-                    "1..1 signifie exactement une ligne, 0..1 au plus une et 0..N zéro ou plusieurs."
-                )
+for tab, conceptual in ((mcd, True), (graph, False)):
+    if tab.open and not issues:
+        with tab:
+            model_view(db, conceptual=conceptual, stale=project.stale)
 
 if fields.open:
-    with fields, st.container(border=True, key="dx_model_tables"):
+    with fields:
         for table in db.tables:
-            st.markdown(f"**`{table.name}`**")
-            if table.description:
-                st.text(table.description)
-            st.caption("Fonctionnalités associées · " + ", ".join(table.feature_ids))
-            st.dataframe(
-                [
-                    {
-                        "Champ": c.name,
-                        "Type": c.type,
-                        "Clé": " · ".join(
-                            key
-                            for key, yes in (
-                                ("PK", c.primary_key),
-                                ("FK", c.references),
+            with st.container(
+                border=True, key=f"dx_model_table_{table.name}", gap="small"
+            ):
+                with st.container(
+                    horizontal=True, vertical_alignment="center", gap="small"
+                ):
+                    st.subheader(
+                        table.name,
+                        icon=":material/table_chart:",
+                        anchor=False,
+                        width="content",
+                    )
+                    n = len(table.columns)
+                    st.badge(f"{n} champ{'s' if n > 1 else ''}", color="blue")
+                if table.description:
+                    st.text(table.description)
+                st.caption(
+                    "Fonctionnalités associées · " + ", ".join(table.feature_ids)
+                )
+                st.dataframe(
+                    [
+                        {
+                            "Champ": c.name,
+                            "Type": c.type,
+                            "Clé": " · ".join(
+                                key
+                                for key, yes in (
+                                    ("PK", c.primary_key),
+                                    ("FK", c.references),
+                                )
+                                if yes
                             )
-                            if yes
-                        )
-                        or "—",
-                        "Contraintes": ("NULL admis" if c.nullable else "NOT NULL")
-                        + (" · UNIQUE" if c.unique else ""),
-                        "Référence": c.references or "—",
-                    }
-                    for c in table.columns
-                ],
-                hide_index=True,
-                alt=f"Types, contraintes et clés des {len(table.columns)} champs de {table.name}.",
-            )
+                            or "—",
+                            "Contraintes": ("NULL admis" if c.nullable else "NOT NULL")
+                            + (" · UNIQUE" if c.unique else ""),
+                            "Référence": c.references or "—",
+                        }
+                        for c in table.columns
+                    ],
+                    hide_index=True,
+                    alt=f"Types, contraintes et clés des {len(table.columns)} champs de {table.name}.",
+                )
 
 if edit.open:
     with edit, st.container(border=True, key="dx_model_edit"):

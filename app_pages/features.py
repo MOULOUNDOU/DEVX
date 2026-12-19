@@ -1,6 +1,7 @@
 from html import escape
 
 import streamlit as st
+from pydantic import ValidationError
 
 from components.layout import get_project, link, review, save
 from components.needs import show_items
@@ -67,6 +68,8 @@ for section, main in [("Principales", True), ("Secondaires", False)]:
                 + badge("Priorité " + f.priority, "gray")
                 + "</div>"
             )
+            if f.objectives:
+                show_items("Objectifs couverts", f.objectives)
             if f.rules:
                 show_items("Règles associées", f.rules)
             with (
@@ -81,6 +84,9 @@ for section, main in [("Principales", True), ("Secondaires", False)]:
                 priorities: list[Priority] = ["Haute", "Moyenne", "Basse"]
                 priority = st.selectbox(
                     "Priorité", priorities, index=priorities.index(f.priority)
+                )
+                objectives = st.multiselect(
+                    "Objectifs", p.need.objectives, default=f.objectives
                 )
                 rules = st.multiselect("Règles", p.need.rules, default=f.rules)
                 st.caption(
@@ -97,14 +103,18 @@ for section, main in [("Principales", True), ("Secondaires", False)]:
                                 actor=actor,
                                 priority=priority,
                                 rules=rules,
+                                objectives=objectives,
                             ),
                         )
                         save(p)
                         st.rerun()
-                    except ValueError:
+                    except ValidationError:
                         st.error(
-                            "Vérifiez les champs obligatoires et les doublons pour cet acteur."
+                            "Vérifiez le nom et la description de la fonctionnalité."
                         )
+                    except ValueError as exc:
+                        st.error("La fonctionnalité reste inchangée.")
+                        st.text(str(exc))
 if len(filtered) == len(p.features):
     review(p, "features")
 else:

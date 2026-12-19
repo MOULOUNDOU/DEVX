@@ -1,17 +1,19 @@
-"""DEVX · point d’entrée et contrôle des accès."""
+"""DEVX · navigation de l’application et contrôle des accès."""
 
 import sqlite3
+from pathlib import Path
 
 import streamlit as st
 from dotenv import load_dotenv
 
+from components.auth import recovery_notice
 from components.branding import devx_logo_path
 from components.layout import PAGES, PUBLIC, go, render_shell
 from components.session import check_conflict, sign_out, user
 from config.theme import MAIN_CSS
 from services.account_service import is_current
 
-load_dotenv()
+load_dotenv(Path(__file__).with_name(".env"))
 st.set_page_config(
     page_icon=str(devx_logo_path("mark")), layout="wide", initial_sidebar_state="auto"
 )
@@ -49,9 +51,14 @@ try:
                 sign_out()
             if key in PUBLIC:
                 go("dashboard")
-            render_shell(key)
+    if key in PAGES:
+        render_shell(key)
+        with st.container(key=f"devx_content_{key}"):
+            recovery_notice()
             check_conflict()
-    page.run()
+            page.run()
+    else:
+        page.run()
 except (sqlite3.Error, OSError):
     st.error(
         "Stockage local indisponible. Vérifiez l’accès au dossier de données DEVX puis réessayez."

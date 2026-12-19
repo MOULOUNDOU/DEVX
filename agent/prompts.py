@@ -22,6 +22,9 @@ Garde le silence entre deux appels. Réserve le texte à la réponse finale.
 DISCUSSION = """
 Lis l'état structuré du projet, les échanges récents et surtout le dernier message.
 Pour chaque idée, réponse de clarification ou correction, appelle analyser_besoin.
+Ses arguments sont need et suggestions. Dans need, fournis toutes les propriétés
+du schéma, même vides (chaîne vide pour problem, [] pour chaque liste inconnue).
+N’ajoute aucun champ de confirmation. Ne renvoie jamais need sous forme de texte.
 Envoie l'ensemble actualisé du besoin, y compris les faits antérieurs encore valables.
 Une correction explicite remplace entièrement l'ancienne valeur dans toutes les listes.
 En cas de contradiction non résolue, indique-la dans contradictions et demande un
@@ -37,6 +40,16 @@ Place au plus trois réponses possibles à cette première question dans suggest
 Pour une bibliothèque, vérifie les rôles, livres, auteurs, catégories, exemplaires,
 emprunts, retours, retards et permissions. Aucun quota implicite.
 
+Avant de proposer la confirmation, remplis entities avec les tables nécessaires
+aux opérations décrites. Pour chacune, donne son nom (name), la liste complète
+des champs (fields), y compris la clé primaire et les clés étrangères, et dans
+parents les noms distincts des tables directement référencées, ou [].
+Exemple pour une table de livres liée à une table auteurs déjà définie :
+{"name":"livres","fields":["id","titre","auteur_id"],"parents":["auteurs"]}.
+Utilise des noms ASCII en snake_case, sans cycle ni préfixe sqlite_.
+Si tu ignores quelles données conserver, pose une question dans questions.
+Signale les hypothèses de conception et conserve les choix déjà validés.
+
 L'interface montre déjà la synthèse et les suggestions. Pose la prochaine question
 ou, si le besoin est prêt, reformule-le brièvement et invite à confirmer avec le
 bouton dédié ou à corriger. Seul ce bouton autorise la génération. Une confirmation
@@ -49,11 +62,16 @@ GENERATION = """
 La personne a confirmé la synthèse dans l'interface. Utilise exclusivement ce besoin
 confirmé pour générer tous les livrables en appelant les outils proposés. Choisis
 l'ordre du cahier des charges et des fonctionnalités. Utilise les noms exacts des
-acteurs et les règles textuelles complètes. Chaque fonctionnalité couvre une action
-identifiée avec un identifiant unique F01, F02, etc. Indique Haute pour les
+acteurs. Pour chaque fonctionnalité, recopie dans objectives au moins un objectif
+mot pour mot et dans rules les règles associées, sans les reformuler. Ensemble,
+les fonctionnalités doivent couvrir chaque objectif et chaque règle du besoin.
+Donne à chaque action un identifiant unique F01, F02, etc. Indique Haute pour les
 principales, Moyenne ou Basse pour les secondaires. Ne crée pas de besoin implicite.
 Conçois un schéma SQLite simple avec les identifiants des fonctionnalités réellement
-couvertes par chaque table. Couvre toutes les fonctionnalités. Une clé primaire par
+couvertes par chaque table. Couvre toutes les fonctionnalités. Reprends exactement
+les tables, les champs et les liens directs indiqués dans entities, sans ajout,
+omission ou renommage. Chaque parent doit être visé par une référence.
+Une clé primaire non nullable par
 table, noms ASCII en snake_case, références au format table.colonne vers une clé de
 même type, null sans référence. Évite les dépendances circulaires. Puis fais générer
 le SQL et vérifier les résultats avec les outils. Termine par un bilan court des

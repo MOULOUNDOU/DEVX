@@ -39,16 +39,29 @@ with st.container(border=True, key="panel_help"):
 st.header("Questions fréquentes", anchor=False)
 with st.expander("Que puis-je faire sans connexion à une IA ?", expanded=True):
     st.write(
+        "Si un fournisseur IA est configuré, choisissez « Continuer sans IA » dans Nouveau projet. "
+        "Après un échec de l’IA sur un brouillon, le même bouton conserve la conversation et ouvre la fiche locale."
+    )
+    st.write(
         "La démo de bibliothèque propose cinq décisions guidées. Pour un autre sujet, complétez la fiche de conception locale. Elle associe les opérations au premier acteur et crée une première table. Adaptez ensuite les responsables, les types et les relations."
     )
     link("new_project")
-with st.expander("Comment activer l’assistant OpenAI ?"):
+with st.expander("Comment tester OpenRouter gratuitement ou choisir OpenAI ?"):
     st.write(
-        "Connectez-vous avec un compte local. Sur le poste qui héberge DEVX, copiez le fichier .env.example dans .env, renseignez AI_API_KEY et AI_MODEL, puis définissez DEMO_MODE=false. Redémarrez DEVX et créez un nouveau projet libre."
+        "Connectez-vous avec un compte local. Dans Paramètres, choisissez OpenRouter gratuit, "
+        "saisissez une clé OpenRouter et cliquez sur « Utiliser cette clé », puis sur « Tester OpenRouter ». "
+        "Le test utilise une idée fictive. Le modèle gratuit peut varier et son quota est limité."
     )
     st.write(
-        "Le mode IA envoie votre besoin et le contexte utile à OpenAI. Évitez les secrets et les données personnelles. Les appels API peuvent être facturés. Le mode invité et les projets guidés restent locaux."
+        "Pour configurer le poste, ajoutez OPENROUTER_API_KEY pour OpenRouter ou AI_API_KEY et AI_MODEL "
+        "pour OpenAI dans .env. Définissez DEMO_MODE=false puis redémarrez DEVX. "
+        "Les appels OpenAI peuvent être facturés. Choisissez le fournisseur avant d’envoyer un message."
     )
+    st.caption(
+        "Le fournisseur sélectionné reçoit le besoin et le contexte utile à la discussion. "
+        "Évitez les secrets et les données personnelles. Les invités et la démo restent en local."
+    )
+    link("settings", "Choisir le fournisseur IA")
 with st.expander("Où sont conservés mes projets ?"):
     st.write(
         "Avec un compte, reconnectez-vous sur le même poste pour retrouver vos dossiers. En mode invité, les projets restent dans cet onglet. Téléchargez une copie avant de le fermer ou de l’actualiser."
@@ -66,7 +79,7 @@ with st.expander("Comment corriger un dossier ?"):
     )
 with st.expander("Comment télécharger les cinq livrables ?"):
     st.write(
-        "Après génération et contrôle, ouvrez Générateur SQL et cliquez sur Dossier complet (.zip). Vous obtiendrez trois documents Markdown, le modèle JSON et le script SQLite 3. DEVX n’exécute jamais le script généré."
+        "Après génération et contrôle, ouvrez Générateur SQL et cliquez sur Dossier complet (.zip). Vous obtiendrez trois documents Markdown, le modèle JSON, le MCD et le schéma relationnel au format Graphviz (.dot), ainsi que le script SQLite 3. DEVX n’exécute jamais le script généré."
     )
     link("sql")
 with st.expander("Comment récupérer mon compte ?"):

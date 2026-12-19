@@ -1,5 +1,6 @@
 """Contrôle entre livrables, sans ouvrir de connexion SQL."""
 
+from agent.coverage import check_tables
 from models.project import Project, Report
 from tools.database import validate_database
 from tools.features import generer_fonctionnalites
@@ -39,6 +40,11 @@ def verifier_resultats(project: Project) -> Report:
             result.missing.append(label)
     if project.database:
         result.errors.extend(validate_database(project.database, project.features))
+        if n.entities and not result.errors:
+            try:
+                check_tables(n, project.database)
+            except ValueError as exc:
+                result.contradictions.append(str(exc))
         if (
             not result.errors
             and project.sql

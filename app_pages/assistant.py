@@ -3,14 +3,12 @@
 import streamlit as st
 
 from components.branding import devx_logo_path
-from components.chat import composer, message, note, safe_markdown
-from components.icons import svg_icon
+from components.chat import composer, introduction, message, note, safe_markdown
 from components.layout import EXAMPLES, go, link, safe_label, start_demo
 from components.local_design import local_brief, suggested_answer
 from components.needs import summary
-from components.session import begin, current, recent, save, settings
-from components.ui import html
-from services.local_design import QUESTIONS, answer_locally
+from components.session import begin, current, save, settings
+from services.local_design import QUESTIONS, answer_locally, start_dialogue
 from services.project_service import process, queue
 
 config = settings()
@@ -20,19 +18,14 @@ if not p:
     if template in EXAMPLES:
         st.session_state["idea_chat"] = EXAMPLES[template]
         st.session_state["chat_name"] = template
-    examples = ("Bibliothèque", "Étudiants", "Stock", "Rendez-vous")
-    icons = ("local_library", "school", "inventory_2", "calendar_month")
+    examples = ("Bibliothèque", "Étudiants", "Stocks", "Rendez-vous")
+    icons = ("auto_stories", "school", "inventory_2", "calendar_month")
     with st.container(key="chat_welcome", gap="medium"):
-        html(
-            '<div class="talk-intro"><div class="talk-stars">'
-            + svg_icon("sparkles", 36)
-            + "</div><h1>Que voulez-vous concevoir ?</h1>"
-            "<p>Décrivez votre application. Je vous guiderai du premier besoin au script SQL.</p></div>"
-        )
+        introduction()
         prompt = composer(
             key="idea_chat",
-            placeholder="J’aimerais créer une application pour…",
-            mode="OpenAI" if config.connected else "Conception guidée",
+            placeholder="Décrivez votre idée d’application…",
+            mode=config.label if config.connected else "Conception guidée",
             welcome=True,
         )
         if prompt and prompt.strip():
@@ -47,39 +40,27 @@ if not p:
                 st.error(
                     "Vérifiez la longueur de l’idée et des informations du projet."
                 )
-        with st.container(
-            key="chat_examples",
-            horizontal=True,
-            horizontal_alignment="center",
-            gap="xsmall",
-        ):
+        with st.container(key="chat_examples", horizontal=True, gap="small"):
             for i, name in enumerate(EXAMPLES):
                 label = (
-                    "Démo bibliothèque"
-                    if i == 0 and not config.connected
-                    else examples[i]
+                    "Démo guidée" if i == 0 and not config.connected else examples[i]
                 )
-                if st.button(label, key=f"ex_{i}", icon=f":material/{icons[i]}:"):
+                if st.button(
+                    label,
+                    key=f"ex_{i}",
+                    icon=f":material/{icons[i]}:",
+                    width="stretch",
+                    help="Lancer la démo de bibliothèque"
+                    if i == 0 and not config.connected
+                    else EXAMPLES[name],
+                ):
                     if i == 0 and not config.connected:
                         start_demo()
                     st.session_state["chat_template"] = name
                     st.rerun()
-        if config.connected:
-            note(remote=True)
-        if recent():
-            with st.container(key="chat_recents", gap="xxsmall"):
-                html('<div class="talk-subhead">Reprendre une discussion</div>')
-                for item in recent()[:3]:
-                    if st.button(
-                        safe_label(item.name),
-                        icon=":material/chat_bubble_outline:",
-                        key="recent_" + item.id,
-                        width="stretch",
-                        type="tertiary",
-                        wrap=False,
-                    ):
-                        st.session_state.active = item.id
-                        st.rerun()
+        if not config.connected and not config.offline:
+            link("settings", "Configurer le modèle gratuit ou choisir OpenAI")
+        note(remote=config.connected)
     st.stop()
 
 assert p is not None
@@ -119,9 +100,20 @@ with st.container(key="chat_room", gap=None):
                 stream = st.empty()
         elif p.failure:
             st.error(p.failure)
+            if not (p.demo or p.local_plan or config.offline):
+                link("settings", "Choisir le fournisseur IA")
             with st.container(horizontal=True):
                 if st.button("Réessayer", key="retry", icon=":material/refresh:"):
                     p.failure = ""
+                    st.rerun()
+                if not (p.demo or p.local_plan or p.need.confirmed) and st.button(
+                    "Continuer sans IA",
+                    key="continue_local",
+                    icon=":material/computer:",
+                    help="Gardez la conversation et reprenez le besoin dans une fiche locale avec une table de départ.",
+                ):
+                    start_dialogue(p)
+                    save(p)
                     st.rerun()
                 if st.button("Annuler la demande", key="cancel"):
                     p.pending = p.failure = ""
@@ -130,7 +122,17 @@ with st.container(key="chat_room", gap=None):
                 if not config.connected and st.button("Lancer la démo", key="rescue"):
                     start_demo()
         else:
-            if p.need.ready and not p.need.confirmed:
+            if (
+                p.need.ready
+                and not p.need.confirmed
+                and not (p.demo or p.local_plan or (remote and p.need.entities))
+            ):
+                st.info(
+                    "Précisez dans la conversation les données à conserver avant de confirmer."
+                    if remote
+                    else "Complétez la fiche locale pour définir votre première table."
+                )
+            elif p.need.ready and not p.need.confirmed:
                 with st.expander(
                     "Résumé à confirmer",
                     expanded=True,
@@ -196,15 +198,13 @@ with st.container(key="chat_room", gap=None):
                 link("help", "Activer le mode IA")
     with st.container(key="chat_dock", gap="xxsmall"):
         if can_type:
-            mode = "Assistant IA"
+            mode = config.label
             placeholder = "Écrivez à DEVX…"
             if p.demo:
                 pending = len(p.need.questions)
                 mode = (
-                    "Démo guidée · "
-                    + str(pending)
-                    + (" questions restantes" if pending > 1 else " question restante")
-                    if pending
+                    f"Question {6 - pending} sur 5"
+                    if 0 < pending <= 5
                     else "Démo guidée"
                 )
                 placeholder = (
@@ -213,7 +213,7 @@ with st.container(key="chat_room", gap=None):
                     else "Modifiez la durée ou le quota de prêt…"
                 )
             elif p.local_step:
-                mode = f"Fiche guidée · Étape {list(QUESTIONS).index(p.local_step) + 1} sur {len(QUESTIONS)}"
+                mode = f"Étape {list(QUESTIONS).index(p.local_step) + 1} sur {len(QUESTIONS)}"
                 placeholder = "Écrivez votre réponse…"
             prompt = composer(
                 key=reply_key,

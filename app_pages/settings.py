@@ -4,7 +4,9 @@ from components.auth import confirmed, password_inputs
 from components.layout import exit_workspace, link
 from components.session import settings, update_account, user
 from components.ui import section_title
+from config.ai import LABELS
 from services.account_service import AccountError, change_password
+from services.project_service import new_project, process
 
 person = user()
 config = settings()
@@ -95,11 +97,108 @@ with st.grid(2, min_column_width=310):
         st.header(
             "Assistant et génération", icon=":material/auto_awesome:", anchor=False
         )
-        if config.connected:
-            st.badge("OpenAI configuré", color="green")
-            st.text(f"Modèle sélectionné · {config.model}")
+        if person.id and not config.offline:
+            st.segmented_control(
+                "Fournisseur IA de cette session",
+                list(LABELS),
+                format_func=LABELS.__getitem__,
+                default=config.provider,
+                required=True,
+                key="devx_provider",
+                persist_state="session",
+                wrap=True,
+            )
+            st.caption(
+                "Ce choix s’applique aux prochains messages et aux nouvelles générations, y compris dans les projets existants."
+            )
+            st.text(f"Modèle · {config.model}")
+            if config.provider == "openrouter":
+                st.caption(
+                    "OpenRouter choisit un modèle gratuit disponible. Les requêtes sont limitées. "
+                    "Aucun basculement automatique vers OpenAI."
+                )
+                if st.session_state.get("_router_key"):
+                    if st.button(
+                        "Retirer la clé de cette session", key="clear_router_key"
+                    ):
+                        st.session_state.pop("_router_key", None)
+                        st.rerun()
+                else:
+                    with st.form(
+                        "router_credentials", clear_on_submit=True, border=False
+                    ):
+                        token = st.text_input(
+                            "Clé OpenRouter pour cette session",
+                            type="password",
+                            autocomplete="off",
+                            key="router_token",
+                        )
+                        st.caption(
+                            "La clé saisie ici reste en mémoire jusqu’à la déconnexion. [Créer une clé OpenRouter](https://openrouter.ai/keys)"
+                        )
+                        if st.form_submit_button(
+                            "Utiliser cette clé", key="use_router_key"
+                        ):
+                            if token.strip().startswith("sk-or-") and not any(
+                                c.isspace() for c in token.strip()
+                            ):
+                                st.session_state["_router_key"] = token.strip()
+                                st.rerun()
+                            else:
+                                st.error(
+                                    "Saisissez une clé OpenRouter commençant par sk-or-."
+                                )
+                if config.connected:
+                    st.badge(
+                        "Clé de session active"
+                        if st.session_state.get("_router_key")
+                        else "Clé du poste active",
+                        color="green",
+                    )
+                    st.caption(
+                        "Le test envoie une idée fictive et vérifie l’analyse du besoin sans utiliser vos projets."
+                    )
+                    if st.button(
+                        "Tester OpenRouter",
+                        key="test_router",
+                        icon=":material/science:",
+                    ):
+                        with st.spinner("Test du modèle gratuit…"):
+                            sample = process(
+                                new_project(
+                                    "Test DEVX",
+                                    "Je souhaite gérer le catalogue de ma librairie.",
+                                ),
+                                config,
+                            )
+                        if sample.failure:
+                            st.error(sample.failure)
+                        elif "analyser_besoin" in sample.trace:
+                            st.success(
+                                "OpenRouter a répondu et DEVX a validé l’analyse du projet fictif."
+                            )
+                        else:
+                            st.warning(
+                                "OpenRouter a répondu sans utiliser l’outil d’analyse. Réessayez pour tester un autre modèle gratuit."
+                            )
+                else:
+                    st.info(
+                        "Ajoutez une clé pour tester OpenRouter. En attendant, vos projets restent en mode local."
+                    )
+            elif config.connected:
+                st.badge("OpenAI configuré", color="green")
+                st.caption("Les appels OpenAI peuvent être facturés.")
+            else:
+                st.info(
+                    "Ajoutez AI_API_KEY dans .env puis redémarrez DEVX pour utiliser OpenAI."
+                )
         else:
             st.badge("Mode local")
+            st.caption(
+                "Pour activer les fournisseurs IA, définissez DEMO_MODE=false dans .env et redémarrez DEVX."
+                if person.id
+                else "Connectez-vous avec un compte local pour choisir OpenRouter ou OpenAI."
+            )
             st.write(
                 "Le scénario guidé de bibliothèque fonctionne hors connexion. Pour un projet libre, remplissez la fiche de conception et ajustez les livrables obtenus."
             )

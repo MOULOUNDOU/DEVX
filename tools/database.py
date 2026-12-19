@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import re
+from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
 from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
+from agent.coverage import check_tables
 from models.database_schema import Column, Database, Table
 
 if TYPE_CHECKING:
@@ -139,22 +142,79 @@ def creer_schema_bd(
         raise ValueError(
             "Définissez au moins une fonctionnalité avant de concevoir les tables."
         )
-    return Database(tables=ordered_tables(database, features))
+    model = Database(tables=ordered_tables(database, features))
+    if need.entities:
+        check_tables(need, model)
+    return model
+
+
+@dataclass(frozen=True)
+class Association:
+    source: str
+    field: str
+    target: str
+    target_field: str
+    # Participation de chaque entité, du côté où elle apparaît dans le MCD.
+    source_card: str
+    target_card: str
+
+    @property
+    def role(self) -> str:
+        name = re.sub(r"^id_|_id$", "", self.field, flags=re.IGNORECASE)
+        if not name or name.lower() == "id":
+            return "Dépend de"
+        return "A pour " + conceptual_label(name)
+
+
+def conceptual_label(name: str) -> str:
+    """Restituer les accents de termes courants sans renommer les champs SQL."""
+    words = {
+        "categorie": "catégorie",
+        "categories": "catégories",
+        "libelle": "libellé",
+        "prevue": "prévue",
+        "prevu": "prévu",
+        "reference": "référence",
+        "numero": "numéro",
+        "telephone": "téléphone",
+        "quantite": "quantité",
+        "etudiant": "étudiant",
+        "etudiants": "étudiants",
+    }
+    return " ".join(words.get(word, word) for word in name.split("_"))
+
+
+def associations(database: Database) -> list[Association]:
+    """Conserver un rôle distinct par référence, même entre deux mêmes entités."""
+    links = []
+    for table in ordered_tables(database):
+        for col in table.columns:
+            if col.references:
+                parent, field = col.references.split(".")
+                links.append(
+                    Association(
+                        table.name,
+                        col.name,
+                        parent,
+                        field,
+                        "0,1" if col.nullable else "1,1",
+                        "0,1" if col.primary_key or col.unique else "0,N",
+                    )
+                )
+    return links
 
 
 def relations(database: Database) -> list[str]:
     """Décrire les deux cardinalités en partant de chaque clé étrangère."""
     links = []
-    for table in ordered_tables(database):
-        for col in table.columns:
-            if col.references:
-                parent_count = "0..1" if col.nullable else "1..1"
-                child_count = "0..1" if col.primary_key or col.unique else "0..N"
-                rows = "ligne" if child_count == "0..1" else "lignes"
-                links.append(
-                    f"{table.name}.{col.name} → {col.references} "
-                    f"({parent_count} cible par ligne, {child_count} {rows} par cible)"
-                )
+    for link in associations(database):
+        parent_count = link.source_card.replace(",", "..")
+        child_count = link.target_card.replace(",", "..")
+        rows = "ligne" if child_count == "0..1" else "lignes"
+        links.append(
+            f"{link.source}.{link.field} → {link.target}.{link.target_field} "
+            f"({parent_count} cible par ligne, {child_count} {rows} par cible)"
+        )
     return links
 
 
