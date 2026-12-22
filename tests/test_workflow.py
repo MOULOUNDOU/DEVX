@@ -112,7 +112,7 @@ def test_modified_demo_state():
 def test_no_key_or_duplicate():
     p = new_project("Stock", "Je veux suivre les entrées.")
     result = process(p, Settings())
-    assert "AI_API_KEY" in result.failure and result.pending
+    assert "indisponible" in result.failure and result.pending
     assert len(process(result, Settings()).messages) == 1
     with pytest.raises(ValueError):
         queue(p, "Un autre message")

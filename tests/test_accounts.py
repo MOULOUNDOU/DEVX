@@ -7,7 +7,7 @@ from streamlit.testing.v1 import AppTest
 
 from services import account_service as accounts
 from services import workspace_service as store
-from services.project_service import new_project
+from services.project_service import ASSISTANT_UNAVAILABLE, new_project
 
 APP = Path(__file__).resolve().parents[1] / "streamlit_app.py"
 PASSWORD = "choisi-pour-le-test"
@@ -30,20 +30,32 @@ def profile(email=EMAIL):
     return accounts.Account(first="Awa", last="Ndiaye", email=email, school="ISI")
 
 
-def test_router_session_choice_and_private_test(monkeypatch):
+def test_guest_cannot_use_grok_key(monkeypatch):
+    monkeypatch.setenv("DEMO_MODE", "false")
+    monkeypatch.setenv("XAI_API_KEY", "xai-poste")
+    app = client()
+    app.button("guest").click().run()
+    app.switch_page("app_pages/settings.py").run()
+    assert not app.exception
+    assert not any(b.key == "test_grok" for b in app.button)
+    assert not any(t.key == "xai_token" for t in app.text_input)
+    app.button("nav_create").click().run()
+    assert not app.exception and not any(b.key == "create_local" for b in app.button)
+
+
+def test_server_key_is_used_without_user_configuration(monkeypatch):
     from agent import provider
 
     calls = []
 
     def analyze(p, **kwargs):
-        calls.append((kwargs["backend"], kwargs["model"], kwargs["api_key"]))
+        calls.append((kwargs["model"], kwargs["api_key"]))
         p.trace.append("analyser_besoin")
         return "Test terminé"
 
     monkeypatch.setenv("DEMO_MODE", "false")
-    monkeypatch.setenv("AI_PROVIDER", "openrouter")
-    monkeypatch.setenv("OPENROUTER_API_KEY", "")
-    monkeypatch.setenv("AI_API_KEY", "secret-openai")
+    monkeypatch.setenv("XAI_API_KEY", "xai-test")
+    monkeypatch.setenv("XAI_MODEL", "grok-4.7")
     monkeypatch.setattr(provider, "respond", analyze)
     accounts.register(profile(), PASSWORD)
     app = client()
@@ -52,30 +64,21 @@ def test_router_session_choice_and_private_test(monkeypatch):
     app.button("login_submit").click().run()
     app.switch_page("app_pages/settings.py").run()
     assert not app.exception
-    assert app.segmented_control("devx_provider").value == "openrouter"
-    app.text_input("router_token").set_value("sk-or-test")
-    app.button("use_router_key").click().run()
-    assert not app.exception and not calls
-    app.button("test_router").click().run()
-    assert app.success and not app.session_state["projects"]
-    assert calls == [("openrouter", "openrouter/free", "sk-or-test")]
-    app.segmented_control("devx_provider").set_value("openai").run()
-    assert not app.exception and not any(b.key == "test_router" for b in app.button)
+    assert not any(b.key == "test_grok" for b in app.button)
+    assert not app.text_input and app.button("change_password_toggle")
+    assert {h.value for h in app.header} == {"Préférences", "Compte et accès"}
+    assert not calls
     app.button("nav_create").click().run()
-    assert any("OpenAI" in c.value for c in app.caption)
-    app.switch_page("app_pages/settings.py").run()
-    app.segmented_control("devx_provider").set_value("openrouter").run()
-    app.button("nav_create").click().run()
+    assert any("service externe" in c.value for c in app.caption)
+    assert all("Grok" not in c.value for c in app.caption)
     app.button("example_2").click().run()
     app.button("create_project").click().run()
-    assert not app.exception and len(calls) == 2 and calls[1] == calls[0]
+    assert not app.exception and calls == [("grok-4.7", "xai-test")]
+    assert not any(e.label == "Outils appelés" for e in app.expander)
     p = app.session_state["projects"][app.session_state["active"]]
-    assert "sk-or-test" not in p.model_dump_json()
+    assert "xai-test" not in p.model_dump_json()
     app.button("logout").click().run()
-    assert (
-        "_router_key" not in app.session_state
-        and "devx_provider" not in app.session_state
-    )
+    assert "_xai_key" not in app.session_state
 
 
 @pytest.mark.parametrize("direct", [True, False])
@@ -89,8 +92,7 @@ def test_local_choice_and_recovery_with_ai_configured(monkeypatch, direct):
         raise provider.ProviderError(provider.CREDITS)
 
     monkeypatch.setenv("DEMO_MODE", "false")
-    monkeypatch.setenv("AI_PROVIDER", "openai")
-    monkeypatch.setenv("AI_API_KEY", "test")
+    monkeypatch.setenv("XAI_API_KEY", "xai-test")
     monkeypatch.setattr(provider, "respond", exhausted)
     accounts.register(profile(), PASSWORD)
     app = client()
@@ -102,7 +104,10 @@ def test_local_choice_and_recovery_with_ai_configured(monkeypatch, direct):
     app.button("create_local" if direct else "create_project").click().run()
     pid = app.session_state["active"]
     if not direct:
-        assert app.error[0].value == provider.CREDITS
+        assert app.error[0].value == ASSISTANT_UNAVAILABLE
+        assert (
+            provider.CREDITS not in app.session_state["projects"][pid].model_dump_json()
+        )
         app.button("continue_local").click().run()
     assert not app.exception and not app.error
     app.button("local_save").click().run()
@@ -114,6 +119,17 @@ def test_local_choice_and_recovery_with_ai_configured(monkeypatch, direct):
     app.switch_page("app_pages/sql_generator.py").run()
     assert not app.exception and app.download_button("download_bundle")
     assert len(calls) == (0 if direct else 1)
+
+
+def test_previous_provider_diagnostic_is_not_displayed():
+    account, _ = accounts.register(profile(), PASSWORD)
+    project = new_project("Stock", "Organiser les articles")
+    project.failure = "Grok indisponible. Vérifiez XAI_API_KEY."
+    store.store_project(account, project, 0)
+    restored = store.load_projects(account)[0][project.id]
+    assert restored.pending and restored.failure
+    assert "Grok" not in restored.failure and "XAI_API_KEY" not in restored.failure
+    assert restored.messages == project.messages
 
 
 def test_password_storage_recovery_and_invalidation():

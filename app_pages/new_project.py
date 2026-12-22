@@ -1,6 +1,6 @@
 import streamlit as st
 
-from components.layout import EXAMPLES, go, link, start_demo
+from components.layout import EXAMPLES, go, start_demo
 from components.session import begin, settings
 from components.ui import section_title
 
@@ -36,12 +36,12 @@ with form, st.container(border=True, key="panel_start"):
             context = st.text_area("Contexte (facultatif)", max_chars=2000)
         if config.connected:
             st.caption(
-                f"Ouvrir l’assistant transmet votre idée et vos précisions via {config.label}. "
-                "Choisissez le mode local pour les garder sur ce poste."
+                "L’assistant transmet votre idée et vos précisions à un service externe. "
+                "Choisissez le guide pour les garder sur ce poste."
             )
         else:
             st.caption(
-                "Mode local · Complétez une fiche de conception. Pour une bibliothèque, le scénario guidé s’ouvrira automatiquement."
+                "DEVX vous guidera étape par étape. Pour une bibliothèque, la démo s’ouvrira automatiquement."
             )
         submit = st.form_submit_button(
             "Ouvrir l’assistant",
@@ -51,7 +51,7 @@ with form, st.container(border=True, key="panel_start"):
             key="create_project",
         )
         local = config.connected and st.form_submit_button(
-            "Continuer sans IA", key="create_local", icon=":material/computer:"
+            "Continuer avec le guide", key="create_local", icon=":material/computer:"
         )
         if submit or local:
             try:
@@ -63,12 +63,6 @@ with form, st.container(border=True, key="panel_start"):
                 )
 
 with help_panel, st.container(border=True, key="panel_inspiration"):
-    if not config.offline:
-        if not config.connected:
-            st.info(
-                f"{config.label} attend une clé. Ce projet démarrera en mode local."
-            )
-        link("settings", "Configurer OpenRouter ou OpenAI")
     st.header("Partir d’un exemple", anchor=False)
     st.caption("Sélectionnez un sujet pour remplir les deux premiers champs.")
     for i, name in enumerate(EXAMPLES):
@@ -81,9 +75,8 @@ with help_panel, st.container(border=True, key="panel_inspiration"):
         ):
             st.session_state.example = name
             st.rerun()
-    st.caption("Ou découvrez les cinq étapes de la démo sans IA.")
     if st.button(
-        "Lancer la démo",
+        "Démo de bibliothèque",
         key="start_example",
         icon=":material/play_arrow:",
         width="stretch",

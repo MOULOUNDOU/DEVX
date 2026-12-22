@@ -58,12 +58,10 @@ def local_brief(p: Project):
         icon=":material/edit_note:",
         key="chat_form_" + (p.local_step or "plan"),
     ):
-        st.caption(
-            "Sans IA, DEVX utilise vos réponses pour préparer une première version modifiable. Saisissez un acteur et une opération par ligne."
-        )
+        st.caption("Dans chaque liste, saisissez un seul élément par ligne.")
         if need.entities:
             st.warning(
-                "La fiche locale remplacera le plan proposé par l’IA par une première table. "
+                "La fiche remplacera le modèle proposé par une première table. "
                 "Vous pourrez ajouter d’autres tables et leurs relations dans le modèle de données."
             )
         with st.form("local_" + p.id, border=False):

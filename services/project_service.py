@@ -1,12 +1,13 @@
 """Orchestration transactionnelle d'un tour, commune à l'UI et aux tests."""
 
+import logging
 import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from pydantic import ValidationError
 
-from config.ai import FREE_MODEL, KEY_NAMES, LABELS, Provider
+from config.ai import DEFAULT_MODEL
 from models.database_schema import Database
 from models.project import Feature, Message, Project, now
 from tools.database import creer_schema_bd
@@ -14,36 +15,25 @@ from tools.features import generer_fonctionnalites
 from tools.sql_generator import generer_sql
 from tools.validator import verifier_resultats
 
+ASSISTANT_UNAVAILABLE = (
+    "L’assistant en ligne est indisponible pour le moment. Votre projet est conservé."
+)
+
 
 @dataclass(frozen=True)
 class Settings:
     key: str = field(default="", repr=False)
-    model: str = "gpt-4.1-mini"
+    model: str = DEFAULT_MODEL
     offline: bool = False
-    provider: Provider = "openai"
 
     @classmethod
-    def load(cls, selected: str | None = None, *, router_key: str = ""):
-        choice = selected or os.getenv("AI_PROVIDER", "openrouter").strip().lower()
-        # Seul un choix explicite autorise l’usage du fournisseur payant.
-        provider: Provider = "openai" if choice == "openai" else "openrouter"
-        key = os.getenv(KEY_NAMES[provider], "").strip()
-        if provider == "openrouter":
-            key = router_key.strip() or key
-            model = os.getenv("OPENROUTER_MODEL", "").strip() or FREE_MODEL
-        else:
-            model = os.getenv("AI_MODEL", "").strip() or "gpt-4.1-mini"
+    def load(cls):
         return cls(
-            key=key,
-            model=model,
-            provider=provider,
+            key=os.getenv("XAI_API_KEY", "").strip(),
+            model=os.getenv("XAI_MODEL", "").strip() or DEFAULT_MODEL,
             offline=os.getenv("DEMO_MODE", "false").strip().lower()
             not in ("0", "no", "false", "off"),
         )
-
-    @property
-    def label(self) -> str:
-        return LABELS[self.provider]
 
     @property
     def connected(self):
@@ -107,7 +97,7 @@ def process(
             reply = respond(draft, confirm=confirm)
         else:
             if not settings.connected:
-                p.failure = f"{settings.label} indisponible. Vérifiez {KEY_NAMES[settings.provider]} et DEMO_MODE dans les paramètres de DEVX."
+                p.failure = ASSISTANT_UNAVAILABLE
                 return p
             from agent import provider
 
@@ -116,12 +106,16 @@ def process(
                     draft,
                     api_key=settings.key,
                     model=settings.model,
-                    backend=settings.provider,
                     confirm=confirm,
                     on_text=on_text,
                 )
-            except provider.ProviderError as exc:
+            except provider.ProjectError as exc:
                 p.failure = str(exc)
+                return p
+            except provider.ProviderError as exc:
+                # Les diagnostics du fournisseur restent sur le serveur.
+                logging.getLogger(__name__).warning("Assistant indisponible · %s", exc)
+                p.failure = ASSISTANT_UNAVAILABLE
                 return p
         if confirm:
             draft.report = verifier_resultats(draft)

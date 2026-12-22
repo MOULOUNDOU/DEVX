@@ -10,7 +10,7 @@ import streamlit as st
 from components.branding import devx_logo_path
 from components.chat_copy import copy_reply
 from components.layout import go, link, progress, safe_label
-from components.session import recent, settings, user
+from components.session import recent, user
 from components.ui import html
 from models.project import Message, Project
 from services.storage_service import export_project
@@ -68,18 +68,8 @@ def conversations():
 
 def conversation_header(p: Project | None) -> None:
     st.html(Path(__file__).with_name("chat.css"))
-    config = settings()
-    local = p and (p.local_step or p.local_plan)
-    mode = (
-        "Démo guidée"
-        if p and p.demo
-        else config.label
-        if config.connected and not local
-        else "Mode local"
-    )
     tag = "h1" if p else "strong"
     title = escape(p.name) if p else "Assistant DEVX"
-    subtitle = ("DEVX · " if p else "") + escape(mode)
     with st.container(
         key="chat_header",
         horizontal=True,
@@ -89,7 +79,7 @@ def conversation_header(p: Project | None) -> None:
     ):
         html(
             '<div class="talk-title">'
-            f'<div><{tag} title="{title}">{title}</{tag}><small>{subtitle}</small></div></div>'
+            f'<div><{tag} title="{title}">{title}</{tag}></div></div>'
         )
         if st.button(
             "",
@@ -208,7 +198,7 @@ def composer(
     *,
     key: str,
     placeholder: str,
-    mode: str,
+    mode: str = "",
     disabled: bool = False,
     welcome: bool = False,
 ) -> str | None:
@@ -248,20 +238,18 @@ def composer(
                         placeholder="Équipe, contraintes, environnement…",
                     )
                     st.caption("Ces détails seront ajoutés à votre prochain projet.")
-            html(
-                '<div class="talk-meta"><span>'
-                + escape(mode)
-                + '</span><span class="talk-keys">Maj + Entrée pour aller à la ligne</span></div>'
-            )
+            if mode:
+                html(f'<div class="talk-meta">{escape(mode)}</div>')
     return text
 
 
 def note(*, remote: bool) -> None:
     tip = (
-        f"Les messages et le contexte sont transmis via {settings().label}. Évitez les données sensibles."
+        "L’assistant envoie vos messages et le contexte du projet à un service externe. Évitez les données sensibles."
         if remote
-        else "Vos projets sont enregistrés sur ce poste."
-        if user().id
-        else "Mode invité · Pensez à télécharger votre projet avant de partir."
+        else "Téléchargez votre projet avant de quitter le mode invité."
+        if not user().id
+        else ""
     )
-    html('<div class="talk-foot">' + tip + "</div>")
+    if tip:
+        html('<div class="talk-foot">' + tip + "</div>")

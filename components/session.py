@@ -20,10 +20,7 @@ def settings() -> Settings:
     # Un invité ne peut jamais utiliser la clé du poste.
     if not user().id:
         return Settings(offline=True)
-    return Settings.load(
-        st.session_state.get("devx_provider"),
-        router_key=st.session_state.get("_router_key", ""),
-    )
+    return Settings.load()
 
 
 def begin(

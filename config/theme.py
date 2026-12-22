@@ -84,7 +84,6 @@ MAIN_CSS = r"""
 }
 .st-key-devx_sidebar .nav-label::after {content:"";flex:1;border-top:1px solid var(--devx-sidebar-border);}
 .st-key-devx_sidebar .st-key-logout {border-top:1px solid var(--devx-sidebar-border);margin-top:6px;padding-top:6px;}
-.st-key-devx_sidebar .nav-foot {text-align:center;font-size:12px;color:#afcaeb;}
 @media (max-height:810px) {
   .st-key-devx_sidebar .devx-brand {margin-top:-18px;padding-bottom:4px;}
   .st-key-devx_sidebar .devx-brand-logo {width:74px;}
@@ -135,8 +134,9 @@ MAIN_CSS = r"""
 h2 {font-size:19px !important;letter-spacing:-.02em;padding:8px 0 !important}
 h1,h2,h3 {letter-spacing:-.02em;}
 /* Le cadre reste dans la fenêtre. Le contenu sous l’en-tête défile séparément. */
+.st-key-mobile_viewport {display:none;}
 main:has(.st-key-auth_layout, [class*="st-key-devx_content_"]) {
-  height:100dvh;overflow:clip;
+  height:var(--devx-view-height,100dvh);overflow:clip;
 }
 [data-testid="stMainBlockContainer"] {max-width:1280px;padding:0;--page-gutter:28px;}
 main > div:has(.st-key-auth_layout, [class*="st-key-devx_content_"]) {
@@ -227,15 +227,18 @@ body:has(button[aria-label="Expand sidebar"]) .st-key-topbar {padding-left:60px;
 }
 
 /* Le cadre d'accès reprend la composition en deux volets des maquettes DEVX. */
+/* Après déconnexion, Streamlit peut conserver le volet vide et son bouton. */
+body:has(.st-key-auth_layout) :is([data-testid="stSidebar"], [data-testid="stExpandSidebarButton"]) {
+  display:none !important;
+}
 main > div:has(.st-key-auth_layout) {padding-inline:var(--page-gutter);}
 main > div > div:has(.st-key-auth_layout) {height:100%;justify-content:center;}
 .st-key-auth_layout {
-  --auth-limit:calc(100dvh - 2 * clamp(10px,3dvh,24px));
+  --auth-limit:calc(var(--devx-view-height,100dvh) - 2 * clamp(10px,3dvh,24px));
   --auth-height:min(var(--auth-limit),clamp(660px,82dvh,770px));
   width:min(1130px,100%) !important;margin:0 auto;
   background:#fff;border-radius:26px;overflow:clip;
   box-shadow:0 22px 75px rgba(24,60,110,.105),0 2px 5px rgba(17,53,93,.04),0 0 0 1px #e0e8f2;
-  animation:dx-arrive .55s cubic-bezier(.25,.85,.25,1);
 }
 .st-key-auth_layout:has(.st-key-register_email) {--auth-height:min(var(--auth-limit),800px);}
 .st-key-auth_layout > div {gap:0;}
@@ -291,6 +294,47 @@ main > div > div:has(.st-key-auth_layout) {height:100%;justify-content:center;}
 .auth-caption {text-align:center;font-size:13px;line-height:1.55;color:#5b6e85;max-width:320px;margin:auto;}
 .st-key-guest button {color:#153967;background:#f8fbff;}
 .st-key-guest button:hover {background:#edf5ff;}
+
+/* Connexion : le formulaire reste monté, mais ne reçoit plus de clics ni de focus. */
+body:has(.dx-login-loading) .st-key-auth_layout {visibility:hidden;}
+.dx-login-loading {
+  position:fixed;inset:0;z-index:10000;isolation:isolate;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at 50% 42%,#174e90,#0c3265 52%,#081f43);
+  color:#e6efff;font-size:15px;font-weight:500;cursor:progress;
+}
+.dx-login-loading::before {
+  content:"";position:absolute;inset:0;z-index:-1;
+  background:radial-gradient(#b3dcff55 1px,transparent 1px) center/24px 24px;
+  mask-image:radial-gradient(ellipse,transparent 12%,#0009 42%,transparent 78%);
+}
+.dx-login-logo {
+  width:min(242px,56vw,48dvh);height:auto;
+  filter:drop-shadow(0 12px 26px #03183355);
+}
+.dx-login-track {
+  width:min(208px,52vw);height:4px;border-radius:4px;
+  margin:clamp(20px,5dvh,42px) 0 16px;background:#ffffff30;
+}
+.dx-login-track::before {
+  content:"";display:block;height:100%;border-radius:inherit;
+  background:linear-gradient(90deg,#80caff,#effaff 72%,#efcf98);
+  box-shadow:0 0 14px #89ceff99;transform-origin:left;
+}
+@media(prefers-reduced-motion:no-preference) {
+  .dx-login-logo {animation:dx-logo-reveal var(--duration) both;}
+  .dx-login-track::before {animation:dx-login-progress var(--duration) cubic-bezier(.35,.1,.22,1) both;}
+}
+@keyframes dx-logo-reveal {
+  0% {opacity:0;transform:perspective(750px) translate3d(0,20px,-230px) rotateY(-38deg);}
+  9% {opacity:1;}
+  30% {transform:perspective(750px) translate3d(0,0,14px) rotateY(3deg);}
+  48% {transform:perspective(750px) translate3d(0,0,0) rotateY(0deg);}
+  84% {transform:perspective(750px) translate3d(0,-5px,0) rotateY(0deg);}
+  100% {transform:perspective(750px) translate3d(0,0,0) rotateY(0deg);}
+}
+@keyframes dx-login-progress {from {transform:scaleX(0);}to {transform:scaleX(1);}}
+
 .devx-page-heading h1 {font-size:28px !important;line-height:1.24 !important;color:#102d52;letter-spacing:-.035em;}
 .devx-subtitle {line-height:1.6;}
 .devx-card-title {font-size:16px;line-height:1.45;font-weight:650;color:#132f50;}
@@ -303,12 +347,67 @@ main > div > div:has(.st-key-auth_layout) {height:100%;justify-content:center;}
   box-shadow:0 3px 8px rgba(12,52,105,.025), inset 0 1px 1px #fff;
 }
 [class*="st-key-panel_"],[class*="st-key-card_"],[class*="st-key-dx_"] {padding:clamp(16px,1.7vw,24px) !important;}
-.devx-page-heading {animation:dx-arrive .35s cubic-bezier(.25,.85,.25,1);}
-button,a {transition:background-color .2s cubic-bezier(.3,.8,.4,1),transform .18s cubic-bezier(.3,.8,.4,1);}
-button:active:not(:disabled) {transform:scale(.985);}
-@keyframes dx-arrive {from {opacity:0;transform:translateY(6px);}to {opacity:1;transform:none;}}
-@media(prefers-reduced-motion: reduce) {
-  .devx-page-heading,.st-key-auth_layout,button,a {animation:none;transition:none;}
+/* Les conteneurs de page gardent leur clé pendant la saisie et les actualisations. */
+@keyframes dx-turn {
+  from {opacity:.28;transform:perspective(1250px) translate3d(var(--dx-shift),0,var(--dx-depth)) rotateY(var(--dx-turn));}
+  to   {opacity:1;transform:perspective(1250px) translate3d(0,0,0) rotateY(0deg);}
+}
+@keyframes dx-lift {
+  from {opacity:.35;transform:perspective(1100px) translate3d(0,var(--dx-rise),var(--dx-distance)) rotateX(var(--dx-tilt));}
+  to   {opacity:1;transform:perspective(1100px) translate3d(0,0,0) rotateX(0deg);}
+}
+@keyframes dx-select {
+  from {transform:perspective(460px) translateZ(-14px) rotateX(22deg);}
+  to   {transform:perspective(460px) translateZ(0) rotateX(0deg);}
+}
+@media(prefers-reduced-motion:no-preference) {
+  :root {
+    --dx-shift:clamp(20px,3vw,44px);
+    --dx-depth:-90px;
+    --dx-turn:-7deg;
+    --dx-rise:16px;
+    --dx-distance:-56px;
+    --dx-tilt:6deg;
+    --dx-duration:400ms;
+    --dx-ease-turn:cubic-bezier(.17,.84,.44,1);
+    --dx-ease-lift:cubic-bezier(.22,.68,.33,1);
+    --dx-ease-select:cubic-bezier(.18,.88,.36,1.25);
+  }
+  /* Courbes GSAP échantillonnées, sans script à charger dans le navigateur. */
+  @supports (animation-timing-function:linear(0,1)) {
+    :root {
+      --dx-ease-turn:linear(0,.228,.414,.564,.684,.777,.847,.9,.938,.963,.98,.99,.996,.999,1,1,1);
+      --dx-ease-lift:linear(0,.176,.33,.464,.578,.675,.756,.822,.875,.916,.947,.969,.984,.993,.998,1,1);
+      --dx-ease-select:linear(0,.25,.459,.631,.768,.874,.954,1.009,1.044,1.062,1.066,1.06,1.048,1.032,1.017,1.005,1);
+    }
+  }
+  button,a {transition:background-color .2s ease,transform .18s cubic-bezier(.3,.8,.4,1);}
+  button:active:not(:disabled) {transform:scale(.985);}
+  [class*="st-key-devx_content_"],.st-key-auth_panel {
+    transform-origin:30% 50%;
+    animation:dx-turn var(--dx-duration) var(--dx-ease-turn);
+  }
+  .st-key-devx_content_dashboard,.st-key-devx_content_new_project,
+  .st-key-devx_content_assistant,.st-key-auth_panel:has(.st-key-login_submit) {
+    transform-origin:50% 75%;
+    animation-name:dx-lift;
+    animation-timing-function:var(--dx-ease-lift);
+  }
+  .st-key-devx_sidebar [class*="st-key-devx_nav_"][class*="_active"] a {
+    animation:dx-select 340ms var(--dx-ease-select);
+  }
+  @media (hover:hover) and (pointer:fine) {
+    .st-key-devx_sidebar a:is(:hover,:focus-visible),
+    .st-key-devx_sidebar .st-key-nav_create button:is(:hover,:focus-visible) {
+      transform:perspective(500px) translate3d(3px,0,6px) rotateY(-4deg);
+    }
+  }
+  @media(max-width:850px) {
+    :root {
+      --dx-shift:12px;--dx-depth:-36px;--dx-turn:-4deg;
+      --dx-rise:8px;--dx-distance:-28px;--dx-tilt:3deg;--dx-duration:280ms;
+    }
+  }
 }
 @media(max-width:970px) {
  .st-key-auth_panel {padding:28px 26px;}
@@ -316,7 +415,6 @@ button:active:not(:disabled) {transform:scale(.985);}
  .dx-context span {max-width:24vw;}
 }
 @media(max-width:850px) {
- .st-key-top_mode {display:none !important;}
  .st-key-auth_layout:has(.devx-auth-visual) {
    --auth-banner:clamp(56px,12dvh,85px);
    --auth-height:calc(var(--auth-limit) - var(--auth-banner));
@@ -361,6 +459,36 @@ button:active:not(:disabled) {transform:scale(.985);}
 @media(max-height:660px) {
  .st-key-auth_panel {padding-block:16px;gap:10px !important;}
  .auth-heading {margin-bottom:4px;}
+}
+/* Éviter le zoom automatique à la saisie tout en conservant le zoom manuel. */
+@media (pointer:coarse), (max-width:970px) {
+ :is(main,[role="dialog"]) :is(input,textarea) {font-size:16px !important;}
+ .st-key-auth_panel [data-testid="InputInstructions"] {display:none;}
+ .st-key-login_password input {scroll-margin-bottom:68px;}
+}
+html[data-devx-keyboard] [data-testid="stAppViewContainer"] {top:var(--devx-view-top);}
+html[data-devx-keyboard] .stTextArea textarea {
+ max-height:max(75px,calc(var(--devx-view-height) - 110px));
+}
+html[data-devx-keyboard="compact"] main > div > div > div:has(> .st-key-topbar, > .st-key-chat_header) {
+ display:none;
+}
+html[data-devx-keyboard] .st-key-auth_layout {--auth-limit:calc(var(--devx-view-height) - 16px);}
+html[data-devx-keyboard] .st-key-auth_panel {padding-block:12px;}
+html[data-devx-keyboard] [data-testid="stDialog"] {padding-block:0;}
+html[data-devx-keyboard] [data-testid="stDialog"] > div:has([role="dialog"]) {margin-block:0;}
+html[data-devx-keyboard] [data-testid="stDialog"] [role="dialog"] {
+ margin-block:calc(var(--devx-view-top) + 8px) 8px;
+ max-height:calc(var(--devx-view-height) - 16px);overflow-y:auto;
+}
+html[data-devx-keyboard] [data-testid="stPopoverBody"]:has(input,textarea) {
+ top:calc(var(--devx-view-top) + 8px) !important;bottom:auto !important;
+ left:50% !important;transform:translateX(-50%) !important;
+ max-height:calc(var(--devx-view-height) - 16px) !important;overflow-y:auto;
+}
+@media(max-width:850px) {
+ html[data-devx-keyboard] .st-key-auth_layout {--auth-banner:0px;}
+ html[data-devx-keyboard] .st-key-auth_layout > div > div > div:has(.devx-auth-visual) {display:none;}
 }
 
 .st-key-hero:has(.dx-welcome) {

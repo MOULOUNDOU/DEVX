@@ -4,7 +4,6 @@ import json
 from typing import Any
 
 from jsonschema import Draft202012Validator
-from openai.types.responses import FunctionToolParam
 from pydantic import BaseModel, Field
 
 from agent.coverage import check_plan
@@ -31,7 +30,7 @@ class Empty(BaseModel):
 
 
 def _strict_schema(model: type[BaseModel]) -> dict[str, Any]:
-    """Dériver le sous-ensemble JSON Schema OpenAI sans exposer les validations humaines."""
+    """Dériver le sous-ensemble JSON Schema de Grok sans exposer les validations humaines."""
 
     def visit(node: dict) -> None:
         for key in ("title", "default", "maxLength", "minLength"):
@@ -57,14 +56,14 @@ def _strict_schema(model: type[BaseModel]) -> dict[str, Any]:
 
 def _tool(
     name: str, description: str, model: type[BaseModel] = Empty
-) -> FunctionToolParam:
-    return FunctionToolParam(
-        type="function",
-        name=name,
-        description=description,
-        strict=True,
-        parameters=_strict_schema(model),
-    )
+) -> dict[str, Any]:
+    return {
+        "type": "function",
+        "name": name,
+        "description": description,
+        "strict": True,
+        "parameters": _strict_schema(model),
+    }
 
 
 ANALYZE = "analyser_besoin"
@@ -97,7 +96,7 @@ DEPENDENCIES = {
 }
 
 
-def available(confirm: bool, done: set[str]) -> list[FunctionToolParam]:
+def available(confirm: bool, done: set[str]) -> list[dict[str, Any]]:
     if not confirm:
         return [] if done else [TOOLS[ANALYZE], TOOLS[CHECK]]
     return [

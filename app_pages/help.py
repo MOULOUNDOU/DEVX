@@ -37,31 +37,23 @@ with st.container(border=True, key="panel_help"):
         start_demo()
 
 st.header("Questions fréquentes", anchor=False)
-with st.expander("Que puis-je faire sans connexion à une IA ?", expanded=True):
+with st.expander("Comment démarrer un projet ?", expanded=True):
     st.write(
-        "Si un fournisseur IA est configuré, choisissez « Continuer sans IA » dans Nouveau projet. "
-        "Après un échec de l’IA sur un brouillon, le même bouton conserve la conversation et ouvre la fiche locale."
+        "Décrivez votre idée dans Nouveau projet ou choisissez un exemple. "
+        "Répondez aux questions, puis vérifiez le résumé avant de confirmer."
     )
     st.write(
-        "La démo de bibliothèque propose cinq décisions guidées. Pour un autre sujet, complétez la fiche de conception locale. Elle associe les opérations au premier acteur et crée une première table. Adaptez ensuite les responsables, les types et les relations."
+        "Pour avancer avec une fiche de conception, choisissez « Continuer avec le guide » "
+        "si ce bouton apparaît. Vous pouvez aussi reprendre un brouillon avec le guide "
+        "si l’assistant est indisponible."
     )
     link("new_project")
-with st.expander("Comment tester OpenRouter gratuitement ou choisir OpenAI ?"):
+with st.expander("Quelles informations sont envoyées à l’extérieur ?"):
     st.write(
-        "Connectez-vous avec un compte local. Dans Paramètres, choisissez OpenRouter gratuit, "
-        "saisissez une clé OpenRouter et cliquez sur « Utiliser cette clé », puis sur « Tester OpenRouter ». "
-        "Le test utilise une idée fictive. Le modèle gratuit peut varier et son quota est limité."
+        "Lorsque vous utilisez l’assistant en ligne, un service externe reçoit vos messages et "
+        "le contexte du projet en cours. Évitez les informations confidentielles. "
+        "Le guide, la démo et le mode invité fonctionnent sans cet envoi."
     )
-    st.write(
-        "Pour configurer le poste, ajoutez OPENROUTER_API_KEY pour OpenRouter ou AI_API_KEY et AI_MODEL "
-        "pour OpenAI dans .env. Définissez DEMO_MODE=false puis redémarrez DEVX. "
-        "Les appels OpenAI peuvent être facturés. Choisissez le fournisseur avant d’envoyer un message."
-    )
-    st.caption(
-        "Le fournisseur sélectionné reçoit le besoin et le contexte utile à la discussion. "
-        "Évitez les secrets et les données personnelles. Les invités et la démo restent en local."
-    )
-    link("settings", "Choisir le fournisseur IA")
 with st.expander("Où sont conservés mes projets ?"):
     st.write(
         "Avec un compte, reconnectez-vous sur le même poste pour retrouver vos dossiers. En mode invité, les projets restent dans cet onglet. Téléchargez une copie avant de le fermer ou de l’actualiser."
@@ -72,7 +64,7 @@ with st.expander("Où sont conservés mes projets ?"):
     link("projects")
 with st.expander("Comment corriger un dossier ?"):
     st.write(
-        "Modifiez la fiche locale ou décrivez la correction dans la conversation. En démo, essayez « 5 livres pendant 21 jours ». Confirmez de nouveau le résumé. Un changement du besoin retire les documents obsolètes."
+        "Modifiez la fiche de conception ou décrivez la correction dans la conversation. En démo, essayez « 5 livres pendant 21 jours ». Confirmez de nouveau le résumé. Un changement du besoin retire les documents obsolètes."
     )
     st.write(
         "Après une modification de fonctionnalité, revoyez le modèle pour régénérer le SQL."

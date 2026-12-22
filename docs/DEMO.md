@@ -20,11 +20,11 @@ Ouvrir l’adresse locale indiquée dans le terminal. Répéter une fois le parc
 
 > Une étudiante sait qu’elle veut gérer une bibliothèque, mais elle hésite sur les droits des lecteurs, les règles de prêt et les données à conserver. DEVX l’aide à décider avant de commencer à coder.
 
-Dans **Connexion**, choisir **Continuer en mode invité**. Dans **Tableau de bord**, cliquer sur **Lancer la démo**. Montrer le badge **Démo guidée · Sans IA connectée**. Annoncer que le dialogue utilise des choix locaux et que les outils Python produisent et contrôlent les documents. Aucun modèle distant n’intervient dans ce parcours.
+Dans **Connexion**, choisir **Continuer en mode invité**. Dans **Tableau de bord**, cliquer sur **Lancer la démo**. Annoncer que le dialogue utilise des choix locaux et que les outils Python produisent et contrôlent les documents. Aucun modèle distant n’intervient dans ce parcours.
 
 ## 30 à 90 secondes · Clarifier et confirmer
 
-Lire la phrase initiale dans **Assistant IA**.
+Lire la phrase initiale dans **Assistant**.
 
 > Je souhaite créer une application de gestion de bibliothèque universitaire.
 
@@ -42,7 +42,7 @@ Vérifier le résumé avec le jury. Un étudiant consulte ses propres prêts. Se
 
 ## 90 à 180 secondes · Suivre un emprunt dans les cinq livrables
 
-Dans **Outils appelés**, repérer les fonctions d’analyse, de génération et de contrôle. Dans la navigation, suivre le même emprunt de page en page.
+Dans **Livrables**, vérifier que les cinq documents sont disponibles. Dans la navigation, suivre le même emprunt de page en page.
 
 | Page | Ce que le jury peut vérifier |
 |---|---|
@@ -56,7 +56,7 @@ Dans **Outils appelés**, repérer les fonctions d’analyse, de génération et
 
 ## 180 à 240 secondes · Changer une décision et reprendre le projet
 
-1. Revenir dans **Assistant IA**. Envoyer `Finalement, je veux 5 livres pendant 21 jours.`
+1. Revenir dans **Assistant**. Envoyer `Finalement, je veux 5 livres pendant 21 jours.`
 2. Montrer le résumé **À confirmer** et les livrables dépendants **À corriger**. L’ancienne demande reste dans l’historique.
 3. Cliquer sur **Confirmer et générer**. Vérifier dans les règles du cahier des charges et dans la fonctionnalité d’emprunt que seule la nouvelle limite s’applique. Le script reste identique puisque les colonnes et les relations n’ont pas changé.
 4. Depuis **Mes projets**, utiliser **Exporter** pour télécharger la nouvelle sauvegarde `.devx.json`. L’importer pour retrouver la conversation et les résultats dans une copie distincte.

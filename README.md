@@ -37,14 +37,14 @@ python3 -m venv .venv
 | Parcours | Utilisation |
 |---|---|
 | Démo guidée | **Tableau de bord → Lancer la démo**. Choisissez les règles d’une bibliothèque universitaire et confirmez le résumé. Le parcours se déroule entièrement sur le poste. |
-| Projet libre en local | **Nouveau projet**. Renseignez une idée ou sélectionnez un exemple. Si un fournisseur IA est configuré, choisissez **Continuer sans IA**. Complétez la fiche dans l’assistant. Elle propose une fonction par opération, attribuée au premier acteur, et une première table avec des champs texte. Ajustez les rôles, les types et les relations dans les éditeurs. |
-| Projet libre avec OpenRouter ou OpenAI | Avec un compte et une configuration active, dialoguez avec l’assistant. Relisez les hypothèses, les tables, les champs et les liens avant de confirmer. Les invités et la démo restent en mode local. |
+| Projet libre en local | **Nouveau projet**. Renseignez une idée ou sélectionnez un exemple. Si Grok est configuré, choisissez **Continuer avec le guide**. Complétez la fiche dans l’assistant. Elle propose une fonction par opération, attribuée au premier acteur, et une première table avec des champs texte. Ajustez les rôles, les types et les relations dans les éditeurs. |
+| Projet libre avec Grok | Avec un compte et une configuration active, dialoguez avec l’assistant. Relisez les hypothèses, les tables, les champs et les liens avant de confirmer. Les invités et la démo restent en mode local. |
 
 Le bouton **Confirmer et générer** prépare les cinq livrables. Une modification du besoin retire ceux qui dépendent de la version précédente. Après avoir modifié une fonctionnalité, revoyez le modèle pour régénérer le SQL. DEVX n’exécute jamais le script produit.
 
 Pour les nouveaux projets avec IA, DEVX vérifie que chaque fonctionnalité reprend un objectif, que tous les objectifs et toutes les règles sont couverts et que les tables, les champs et les liens correspondent au résumé. Pour changer ce périmètre, décrivez la correction dans la conversation avant de confirmer à nouveau. Les types et les contraintes de colonnes restent modifiables dans l’éditeur.
 
-Si l’API refuse une demande avant la confirmation du projet, **Continuer sans IA** garde la conversation et ouvre la fiche locale. Vérifiez les réponses reprises et précisez la première table. La fiche locale remplace le plan proposé par l’IA une fois enregistrée.
+Si l’API refuse une demande avant la confirmation du projet, **Continuer avec le guide** garde la conversation et ouvre la fiche locale. Vérifiez les réponses reprises et précisez la première table. La fiche locale remplace le plan proposé par l’IA une fois enregistrée.
 
 ### Récupérer les fichiers
 
@@ -62,32 +62,23 @@ Les mots de passe sont traités par scrypt avec un sel aléatoire par compte. Le
 
 **Mot de passe oublié** utilise l’adresse et le code de récupération à usage unique. Après réinitialisation, gardez le nouveau code. Il n’y a ni vérification d’adresse par e-mail ni récupération par messagerie. Les comptes sont propres à cette installation. Cette configuration est destinée à un usage local sur `127.0.0.1`. Avant toute exposition publique, prévoyez une gestion des identités, des droits et des quotas adaptée au serveur.
 
-## Mode IA facultatif
+## Configuration de Grok côté serveur
 
-### Tester gratuitement avec OpenRouter
+Seule la personne qui gère le serveur configure [la clé API xAI](https://console.x.ai/). Les utilisateurs n’ont aucune clé à saisir. Les appels des comptes connectés utilisent le même budget et peuvent être facturés. Une conversation peut entraîner plusieurs requêtes.
 
-1. Connectez-vous avec un compte local et ouvrez **Paramètres → Assistant et génération**.
-2. Sélectionnez **OpenRouter gratuit**. [Créez une clé OpenRouter](https://openrouter.ai/keys), saisissez-la dans le champ masqué puis choisissez **Utiliser cette clé**. La clé de session est effacée à la déconnexion.
-3. Cliquez sur **Tester OpenRouter**. DEVX envoie une idée fictive et vérifie que le modèle appelle l’outil d’analyse. Ce test ne lit aucun projet existant et ne crée aucune sauvegarde.
-4. Créez un projet libre. Le [routeur gratuit](https://openrouter.ai/openrouter/free) choisit un modèle disponible à chaque requête. Un tour peut consommer plusieurs requêtes du quota gratuit. En cas d’échec, DEVX ne bascule pas sur OpenAI.
-
-### Configuration du poste
-
-Copiez `.env.example` sous le nom `.env` sans remplacer une configuration existante. Les clés du poste sont partagées par les comptes locaux. Ne publiez jamais ce fichier. Redémarrez DEVX après modification.
+Si le fichier `.env` est absent, copiez `.env.example` sous ce nom. Modifiez le fichier puis redémarrez DEVX. Ne publiez jamais votre clé. Les diagnostics d’accès et de facturation apparaissent dans le terminal du serveur.
 
 | Variable | Utilisation |
 |---|---|
-| `AI_PROVIDER=openrouter` | Choix initial gratuit. Pour utiliser OpenAI par défaut, indiquez explicitement `openai`. |
-| `OPENROUTER_MODEL=openrouter/free` | Routeur gratuit par défaut. DEVX refuse toute autre valeur avant l’appel réseau. |
-| `OPENROUTER_API_KEY` | Clé OpenRouter du poste, facultative si vous saisissez une clé de session. |
-| `AI_API_KEY` et `AI_MODEL` | Clé et modèle réservés à OpenAI. Les appels peuvent être facturés. |
-| `DEMO_MODE=false` | Autorise les fournisseurs configurés. La valeur `true` désactive les deux. |
+| `XAI_API_KEY` | Clé partagée par les comptes locaux. Laissez ce champ vide pour utiliser uniquement le guide et la démo. |
+| `XAI_MODEL=grok-4.7` | Modèle de texte Grok prenant en charge les appels de fonctions. |
+| `DEMO_MODE=false` | Utilisez `true` pour désactiver les appels à Grok, même si une clé est configurée. |
 
-Même si une clé OpenAI était déjà configurée, choisissez **OpenAI** dans les paramètres pour l’utiliser. Le choix de session concerne aussi les prochains messages des projets existants. Le service choisi et, dans le cas d’OpenRouter, le fournisseur du modèle reçoivent le besoin et le contexte utile. Évitez les données sensibles. Les projets commencés avec la fiche locale restent locaux.
+DEVX appelle uniquement [l’API Responses de Grok](https://docs.grok.com/developers/rest-api-reference/inference/responses) avec `store=false`. Il joint les consignes de `agent/prompts.py` et le contexte du projet actif. La discussion inclut jusqu’à 12 messages récents. Après confirmation, la génération part du besoin validé et du nom du projet. Les résultats des outils sont renvoyés à Grok pendant le tour. Évitez les données sensibles. DEVX ne lance aucun entraînement et ne mélange pas les conversations de différents projets.
 
 ## Architecture et vérification
 
-Le point d’entrée `streamlit_app.py` applique le contrôle d’accès et distribue les **17 écrans** avec `st.navigation`. Les scripts résident dans `app_pages/`. Les composants, services, modèles, outils et adaptateurs IA sont séparés. Les anciennes maquettes restent consultables dans `docs/maquettes/`.
+Le point d’entrée `streamlit_app.py` applique le contrôle d’accès et distribue les **17 écrans** avec `st.navigation`. Les scripts résident dans `app_pages/`. Le dossier `models/` définit les structures de données des projets. Le connecteur Grok se trouve dans `agent/provider.py`. Les anciennes maquettes restent consultables dans `docs/maquettes/`.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q

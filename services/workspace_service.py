@@ -17,7 +17,10 @@ def load_projects(
             ):
                 project = Project.model_validate_json(row["body"])
                 # Une reconnexion ne doit jamais relancer une demande distante.
-                if project.pending and not project.failure:
+                # Les anciennes versions enregistraient les diagnostics du fournisseur.
+                if project.pending and not (project.demo or project.local_plan):
+                    project.failure = "Votre dernière demande n’a pas abouti. Votre projet est conservé."
+                elif project.pending and not project.failure:
                     project.failure = (
                         "La demande a été interrompue. Relancez-la pour continuer."
                     )

@@ -4,7 +4,7 @@ import streamlit as st
 
 from components.branding import devx_logo_path
 from components.chat import composer, introduction, message, note, safe_markdown
-from components.layout import EXAMPLES, go, link, safe_label, start_demo
+from components.layout import EXAMPLES, go, safe_label, start_demo
 from components.local_design import local_brief, suggested_answer
 from components.needs import summary
 from components.session import begin, current, save, settings
@@ -25,7 +25,6 @@ if not p:
         prompt = composer(
             key="idea_chat",
             placeholder="Décrivez votre idée d’application…",
-            mode=config.label if config.connected else "Conception guidée",
             welcome=True,
         )
         if prompt and prompt.strip():
@@ -58,8 +57,6 @@ if not p:
                         start_demo()
                     st.session_state["chat_template"] = name
                     st.rerun()
-        if not config.connected and not config.offline:
-            link("settings", "Configurer le modèle gratuit ou choisir OpenAI")
         note(remote=config.connected)
     st.stop()
 
@@ -100,17 +97,17 @@ with st.container(key="chat_room", gap=None):
                 stream = st.empty()
         elif p.failure:
             st.error(p.failure)
-            if not (p.demo or p.local_plan or config.offline):
-                link("settings", "Choisir le fournisseur IA")
             with st.container(horizontal=True):
-                if st.button("Réessayer", key="retry", icon=":material/refresh:"):
+                if (p.demo or p.local_plan or remote) and st.button(
+                    "Réessayer", key="retry", icon=":material/refresh:"
+                ):
                     p.failure = ""
                     st.rerun()
                 if not (p.demo or p.local_plan or p.need.confirmed) and st.button(
-                    "Continuer sans IA",
+                    "Continuer avec le guide",
                     key="continue_local",
                     icon=":material/computer:",
-                    help="Gardez la conversation et reprenez le besoin dans une fiche locale avec une table de départ.",
+                    help="Conservez la conversation et complétez la fiche de conception.",
                 ):
                     start_dialogue(p)
                     save(p)
@@ -130,7 +127,7 @@ with st.container(key="chat_room", gap=None):
                 st.info(
                     "Précisez dans la conversation les données à conserver avant de confirmer."
                     if remote
-                    else "Complétez la fiche locale pour définir votre première table."
+                    else "Complétez la fiche pour définir votre première table."
                 )
             elif p.need.ready and not p.need.confirmed:
                 with st.expander(
@@ -193,12 +190,11 @@ with st.container(key="chat_room", gap=None):
                 local_brief(p)
             elif not can_type:
                 st.caption(
-                    "Ce projet utilise le mode IA. Les livrables restent consultables hors connexion."
+                    "La conversation est indisponible pour le moment. Vous pouvez toujours consulter vos livrables."
                 )
-                link("help", "Activer le mode IA")
     with st.container(key="chat_dock", gap="xxsmall"):
         if can_type:
-            mode = config.label
+            mode = ""
             placeholder = "Écrivez à DEVX…"
             if p.demo:
                 pending = len(p.need.questions)

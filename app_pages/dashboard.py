@@ -33,18 +33,13 @@ with st.container(border=True, key="hero"):
                 go("new_project")
             if st.button("Lancer la démo", icon=":material/play_arrow:", key="demo"):
                 start_demo()
-        if active:
-            if st.button(
-                "Reprendre le projet actif",
-                icon=":material/arrow_forward:",
-                icon_position="right",
-                type="tertiary",
-            ):
-                go("assistant")
-        else:
-            html(
-                '<div class="devx-card-kicker">Démo de bibliothèque universitaire · Sans appel à une IA</div>'
-            )
+        if active and st.button(
+            "Reprendre le projet actif",
+            icon=":material/arrow_forward:",
+            icon_position="right",
+            type="tertiary",
+        ):
+            go("assistant")
     with right:
         html('<div class="dx-dashboard-art">' + artwork() + "</div>")
 

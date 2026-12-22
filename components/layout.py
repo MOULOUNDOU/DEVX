@@ -7,7 +7,7 @@ import streamlit as st
 
 from components.branding import devx_logo_image
 from components.icons import svg_icon
-from components.session import current, recent, save, settings, sign_out, user
+from components.session import current, recent, save, sign_out, user
 from components.ui import badge, html, progress_bar, section_title
 from models.project import Project
 from services.exports import DOCUMENTS, markdown
@@ -22,7 +22,7 @@ PUBLIC = {
 PAGES = {
     "dashboard": ("dashboard", "Tableau de bord", "tableau-de-bord", "dashboard"),
     "new_project": ("new_project", "Nouveau projet", "nouveau-projet", "add"),
-    "assistant": ("assistant", "Assistant IA", "assistant-ia", "auto_awesome"),
+    "assistant": ("assistant", "Assistant", "assistant-ia", "auto_awesome"),
     "projects": ("projects", "Mes projets", "mes-projets", "folder_open"),
     "history": ("history", "Historique", "historique", "history"),
     "summary": ("summary", "Analyse du besoin", "analyse-du-besoin", "article"),
@@ -149,7 +149,6 @@ def render_shell(current_page: str):
             width="stretch",
         ):
             exit_workspace()
-        html('<div class="nav-foot">MindCraft · Groupe ISI Dakar</div>')
 
     if current_page == "assistant":
         from components.chat import conversation_header
@@ -158,16 +157,6 @@ def render_shell(current_page: str):
         return
 
     context = project.name if project else "Espace de conception"
-    config = settings()
-    remote = config.connected and not (
-        project and (project.demo or project.local_plan or project.local_step)
-    )
-    if project and project.demo:
-        mode = "Démo guidée · Sans IA connectée"
-    elif remote:
-        mode = config.label
-    else:
-        mode = "Mode local"
     with st.container(
         key="topbar",
         horizontal=True,
@@ -178,8 +167,6 @@ def render_shell(current_page: str):
         html(
             f'<div class="dx-context">{svg_icon("folder", 18)}<span>{escape(context)}</span></div>'
         )
-        with st.container(width="content", key="top_mode"):
-            html(badge(mode, "green" if remote else "blue"))
         if st.button(
             str(unread) if unread and person.notify else "",
             icon=":material/notifications:",
@@ -297,9 +284,6 @@ def progress(project: Project):
                     with st.expander(f"{label} ({len(items)})"):
                         for item in items:
                             st.text(item)
-        if project.trace:
-            with st.expander("Outils appelés"):
-                st.code("\n".join(project.trace[-12:]), language=None, wrap_lines=True)
 
 
 def review(project: Project, page: str):

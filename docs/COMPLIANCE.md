@@ -7,7 +7,7 @@ Audit du 17 décembre 2026, mise à jour technique du 18 décembre 2026. **Aucun
 | Exigence à rechercher | Source et référence exacte | Solution provisoire | État | Preuve à obtenir |
 |---|---|---|---|---|
 | Périmètre et formats de remise | Sujet et liste des livrables absents | Cinq livrables consultables et exportables en Markdown, JSON et SQL, dossier ZIP, sans PDF ni Word | À confirmer | Articles et consignes de dépôt |
-| SDK, langage, modèle, quota et API externes | Kit de développement absent | Python, Streamlit, adaptateur OpenAI optionnel, démonstration locale | À confirmer | Versions et liste des technologies autorisées |
+| SDK, langage, modèle, quota et API externes | Kit de développement absent | Python, Streamlit, API Grok facultative, démonstration locale | À confirmer | Versions et liste des technologies autorisées |
 | Recours aux assistants de programmation | Règlement absent | Assistance Codex utilisée pour cette intégration, à déclarer | À confirmer avant soumission | Article ou accord écrit des organisateurs |
 | Données, conservation et accès réseau | Règlement et kit absents | Invités en mémoire, comptes et projets dans une base SQLite locale, exports en clair, sans déploiement | À confirmer | Règles de confidentialité et de stockage |
 | Notation et démonstration | Grille d’évaluation absente | Parcours bibliothèque et tests automatisés | À confirmer | Critères et modalités de présentation |

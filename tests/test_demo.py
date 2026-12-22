@@ -38,7 +38,7 @@ def complete(project: Project, option: int = 0) -> None:
 
 def test_guided_demo_produces_consistent_deliverables_only_after_confirmation():
     project = start()
-    assert "sans IA connectée" in project.messages[-1].content
+    assert "Dans cette démo" in project.messages[-1].content
     assert project.need.questions
     with pytest.raises(ValueError, match="confirmez"):
         respond(project, confirm=True)

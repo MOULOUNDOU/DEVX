@@ -9,13 +9,16 @@ from dotenv import load_dotenv
 from components.auth import recovery_notice
 from components.branding import devx_logo_path
 from components.layout import PAGES, PUBLIC, go, render_shell
+from components.mobile import mobile_viewport
 from components.session import check_conflict, sign_out, user
 from config.theme import MAIN_CSS
 from services.account_service import is_current
 
 load_dotenv(Path(__file__).with_name(".env"))
 st.set_page_config(
-    page_icon=str(devx_logo_path("mark")), layout="wide", initial_sidebar_state="auto"
+    page_icon=str(devx_logo_path("mark")),
+    layout="wide",
+    initial_sidebar_state="auto" if "account" in st.session_state else "collapsed",
 )
 st.session_state.setdefault("projects", {})
 st.session_state.setdefault("active", None)
@@ -39,6 +42,7 @@ page = st.navigation(
     [st.Page(home, title="DEVX", default=True), *refs.values()], position="hidden"
 )
 st.html(f"<style>{MAIN_CSS}</style>")
+mobile_viewport()
 key = next((k for k, v in refs.items() if v.url_path == page.url_path), "home")
 try:
     if key != "home":

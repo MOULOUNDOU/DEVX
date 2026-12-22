@@ -397,7 +397,7 @@ def respond(project: Project, *, confirm: bool = False) -> str:
     project.suggestions = pending[0][1].copy() if pending else []
     if pending:
         intro = (
-            "Dans cette démo sans IA connectée, nous allons définir le fonctionnement "
+            "Dans cette démo, nous allons définir le fonctionnement "
             "de votre bibliothèque en cinq étapes.\n\n"
             if start
             else ""

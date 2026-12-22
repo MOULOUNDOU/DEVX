@@ -1,17 +1,21 @@
-"""Simuler le transport HTTP pour exercer le SDK, les flux SSE et les outils réels."""
+"""Simuler le transport HTTP pour exercer les flux SSE de Grok et les outils réels."""
 
 import json
 from typing import TypedDict
 
 import httpx
 import pytest
-from openai import OpenAI
 
-from agent import provider, tool_registry
+from agent import prompts, provider, tool_registry
 from agent.provider import ProviderError, respond
-from config.ai import FREE_MODEL
+from config.ai import DEFAULT_MODEL
 from models.project import Entity, Message, Need, Project
-from services.project_service import Settings, new_project, process
+from services.project_service import (
+    ASSISTANT_UNAVAILABLE,
+    Settings,
+    new_project,
+    process,
+)
 
 
 class Config(TypedDict):
@@ -19,7 +23,7 @@ class Config(TypedDict):
     model: str
 
 
-CONFIG: Config = {"api_key": "secret-de-test", "model": "gpt-4.1-mini"}
+CONFIG: Config = {"api_key": "xai-secret-de-test", "model": DEFAULT_MODEL}
 IDEA = "Je souhaite gérer les étudiants."
 NEED = Need(
     entities=[Entity(name="etudiants", fields=["id", "nom"], parents=[])],
@@ -87,16 +91,16 @@ def fake_api(monkeypatch):
     responses = []
 
     def handler(req: httpx.Request) -> httpx.Response:
-        if req.headers["Authorization"] == "Bearer sk-or-test":
-            assert str(req.url) == "https://openrouter.ai/api/v1/responses"
-            assert json.loads(req.content)["model"] == FREE_MODEL
-        else:
-            assert str(req.url) == "https://api.openai.com/v1/responses"
-            assert req.headers["Authorization"] == "Bearer " + CONFIG["api_key"]
+        assert req.method == "POST"
+        assert str(req.url) == "https://api.grok.com/v1/responses"
+        assert req.headers["Authorization"] == "Bearer " + CONFIG["api_key"]
+        assert json.loads(req.content)["model"] == "grok-4.7"
         requests.append(json.loads(req.content))
         if not responses:
             return httpx.Response(500)
         response = responses.pop(0)
+        if isinstance(response, httpx.Response):
+            return response
         if isinstance(response, int):
             return httpx.Response(
                 response, json={"error": {"message": CONFIG["api_key"]}}
@@ -107,21 +111,17 @@ def fake_api(monkeypatch):
             200, text=response, headers={"content-type": "text/event-stream"}
         )
 
-    def client(**kwargs):
-        transport = httpx.MockTransport(handler)
-        return OpenAI(**kwargs, http_client=httpx.Client(transport=transport))
+    original = httpx.Client
 
-    monkeypatch.setattr(provider, "OpenAI", client)
+    def client(**kwargs):
+        return original(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(httpx, "Client", client)
     return requests, responses
 
 
-@pytest.mark.parametrize("use_router", [False, True])
-def test_analysis_and_complete_generation(project, fake_api, use_router):
-    config = (
-        Settings(key="sk-or-test", model=FREE_MODEL, provider="openrouter")
-        if use_router
-        else Settings(key=CONFIG["api_key"])
-    )
+def test_analysis_and_complete_generation(project, fake_api):
+    config = Settings(key=CONFIG["api_key"])
     requests, responses = fake_api
     responses.extend(
         [
@@ -138,7 +138,6 @@ def test_analysis_and_complete_generation(project, fake_api, use_router):
             project,
             api_key=config.key,
             model=config.model,
-            backend=config.provider,
             on_text=chunks.append,
         )
         == "Confirmez le besoin."
@@ -148,6 +147,11 @@ def test_analysis_and_complete_generation(project, fake_api, use_router):
     first = requests[0]
     assert first["store"] is False and first["stream"] is True
     assert first["parallel_tool_calls"] is False
+    assert first["input"][0] == {
+        "role": "system",
+        "content": prompts.SYSTEM + prompts.DISCUSSION,
+    }
+    assert "Campus" in first["input"][1]["content"]
     assert first["input"][-1] == {"role": "user", "content": IDEA}
     assert {tool["name"] for tool in first["tools"]} == {
         "analyser_besoin",
@@ -204,7 +208,6 @@ def test_analysis_and_complete_generation(project, fake_api, use_router):
             project,
             api_key=config.key,
             model=config.model,
-            backend=config.provider,
             confirm=True,
         )
         == "Documents à relire."
@@ -220,76 +223,82 @@ def test_analysis_and_complete_generation(project, fake_api, use_router):
     assert project.requirements and project.features and project.database
     assert "CREATE TABLE" in project.sql and "etudiants" in project.sql
     assert not project.report.errors and not project.report.missing
+    assert requests[2]["input"][0]["content"] == prompts.SYSTEM + prompts.GENERATION
+    assert len(requests[2]["input"]) == 2
+    assert IDEA not in requests[2]["input"][1]["content"]
     assert all(r["tool_choice"] == "required" for r in requests[2:-1])
     assert "tools" not in requests[-1]
     assert config.key not in json.dumps(requests)
     assert config.key not in project.model_dump_json()
 
 
-def test_free_first_and_isolated_settings(monkeypatch):
+def test_grok_settings(monkeypatch):
     monkeypatch.setenv("DEMO_MODE", "false")
-    monkeypatch.delenv("AI_PROVIDER", raising=False)
-    monkeypatch.setenv("AI_API_KEY", CONFIG["api_key"])
-    monkeypatch.setenv("AI_MODEL", "paid")
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("XAI_API_KEY", raising=False)
+    monkeypatch.setenv("XAI_MODEL", "")
     assert not Settings.load().connected
-    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
-    free = Settings.load()
-    assert free.connected and free.key == "sk-or-test" and free.model == FREE_MODEL
-    assert free.key not in repr(free)
-    paid = Settings.load("openai", router_key="sk-or-test")
-    assert paid.key == CONFIG["api_key"] and paid.model == "paid"
+    monkeypatch.setenv("XAI_API_KEY", "xai-poste")
+    config = Settings.load()
+    assert (
+        config.connected and config.key == "xai-poste" and config.model == DEFAULT_MODEL
+    )
+    assert config.key not in repr(config)
+    monkeypatch.setenv("XAI_MODEL", "grok-4.7-latest")
+    assert Settings.load().model == "grok-4.7-latest"
+    assert Settings.load().key == "xai-poste"
     monkeypatch.setenv("DEMO_MODE", "true")
-    assert not Settings.load().connected and not Settings.load("openai").connected
+    assert not Settings.load().connected
+
+
+def test_project_context_is_isolated(fake_api):
+    requests, responses = fake_api
+    responses.extend([_reply("Premier échange"), _reply("Second échange")])
+    for name in ("Campus", "Atelier"):
+        project = new_project(
+            name, f"Créer le projet {name}", context=f"Contexte {name}"
+        )
+        respond(project, **CONFIG)
+    assert "Contexte Campus" in str(requests[0]) and "Atelier" not in str(requests[0])
+    assert "Contexte Atelier" in str(requests[1]) and "Campus" not in str(requests[1])
 
 
 @pytest.mark.parametrize(
     "code",
     [401, 402, 429, 503, _sse({"type": "error", "code": "429", "message": "secret"})],
 )
-def test_router_errors_never_fall_back_to_paid(fake_api, code):
+def test_grok_error_leaves_project_pending(fake_api, code):
     requests, responses = fake_api
     responses.append(code)
-    p = process(
-        new_project("Test", IDEA),
-        Settings(key="sk-or-test", provider="openrouter", model=FREE_MODEL),
-    )
-    assert "OpenRouter" in p.failure and "secret" not in p.failure
+    p = process(new_project("Test", IDEA), Settings(key=CONFIG["api_key"]))
+    assert p.failure == ASSISTANT_UNAVAILABLE
     assert p.pending == "respond" and not p.trace and len(requests) == 1
 
 
-def test_no_paid_model_or_wrong_key_for_router(project, fake_api):
-    with pytest.raises(ProviderError, match="gratuit"):
-        respond(
-            project, api_key="sk-or-test", model="other/model", backend="openrouter"
-        )
+@pytest.mark.parametrize("key", ["sk-test", "xai-", "xai-bad key", "xai-bad\nkey"])
+def test_wrong_key_rejected_before_network(project, fake_api, key):
     with pytest.raises(ProviderError, match="clé"):
-        respond(project, api_key="sk-proj-test", model=FREE_MODEL, backend="openrouter")
-    with pytest.raises(ProviderError, match="clé"):
-        respond(project, api_key="sk-or-test", model=CONFIG["model"])
+        respond(project, api_key=key, model=DEFAULT_MODEL)
     assert not fake_api[0]
 
 
-def test_router_model_from_env_cannot_enable_paid_requests(monkeypatch, fake_api):
+def test_reject_other_model(monkeypatch, fake_api):
     monkeypatch.setenv("DEMO_MODE", "false")
-    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
-    monkeypatch.setenv("OPENROUTER_MODEL", "other/paid")
-    settings = Settings.load("openrouter")
-    assert settings.model == "other/paid"
-    result = process(new_project("Test", IDEA), settings)
-    assert "gratuit" in result.failure and not fake_api[0]
-    monkeypatch.setenv("OPENROUTER_MODEL", "")
-    assert Settings.load("openrouter").model == FREE_MODEL
+    monkeypatch.setenv("XAI_API_KEY", CONFIG["api_key"])
+    monkeypatch.setenv("XAI_MODEL", "other/model")
+    result = process(new_project("Test", IDEA), Settings.load())
+    assert result.failure == ASSISTANT_UNAVAILABLE and not fake_api[0]
 
 
 @pytest.mark.parametrize(
     ("code", "message"),
     [
         (401, "Clé"),
+        (402, "crédits"),
         (403, "accès"),
+        (404, "XAI_MODEL"),
         (429, "Quota"),
-        (httpx.ReadTimeout("secret-de-test"), "délai"),
-        (httpx.ConnectError("secret-de-test"), "connexion"),
+        (httpx.ReadTimeout("xai-secret-de-test"), "délai"),
+        (httpx.ConnectError("xai-secret-de-test"), "connexion"),
     ],
 )
 def test_no_provider_details_leaked(project, fake_api, code, message):
@@ -301,10 +310,27 @@ def test_no_provider_details_leaked(project, fake_api, code, message):
     assert len(requests) == 1
 
 
+def test_team_billing_error_is_distinct_from_permission_denied(project, fake_api):
+    fake_api[1].append(
+        httpx.Response(
+            403,
+            json={
+                "code": "PermissionDenied",
+                "error": f"Team {CONFIG['api_key']} has no available credits or monthly spending limit.",
+            },
+        )
+    )
+    with pytest.raises(ProviderError, match="Billing") as exc:
+        respond(project, **CONFIG)
+    assert str(exc.value) == provider.CREDITS
+    assert CONFIG["api_key"] not in str(exc.value)
+    assert "Billing" not in provider._error(403)
+
+
 def test_reject_before_network(project, fake_api):
-    with pytest.raises(ProviderError, match="AI_API_KEY"):
+    with pytest.raises(ProviderError, match="XAI_API_KEY"):
         respond(project, api_key=" ", model=CONFIG["model"])
-    with pytest.raises(ProviderError, match="AI_MODEL"):
+    with pytest.raises(ProviderError, match="XAI_MODEL"):
         respond(project, api_key=CONFIG["api_key"], model="")
     with pytest.raises(ProviderError, match="confirmez"):
         respond(project, **CONFIG, confirm=True)
@@ -332,6 +358,17 @@ def test_exhausted_credits_in_stream(project, fake_api, event):
         respond(project, **CONFIG)
     assert CONFIG["api_key"] not in str(exc.value)
     assert len(requests) == 1 and not project.trace
+
+
+def test_grok_stream_only_displays_final_text(project, fake_api):
+    chunks = []
+    fake_api[1].append(
+        ": ping\r\n\r\n"
+        + _sse({"type": "response.reasoning_summary_text.delta", "delta": "Interne"})
+        + _reply("Précisez le besoin.").replace('", "delta":', '",\ndata: "delta":')
+    )
+    assert respond(project, **CONFIG, on_text=chunks.append) == "Précisez le besoin."
+    assert chunks == ["Précisez le besoin."]
 
 
 def test_no_generation_without_reviewable_plan(project, fake_api):
@@ -377,7 +414,7 @@ def test_validate_tool_arguments_before_execution(project, arguments):
     assert not project.trace and not project.need.confirmed
 
 
-def test_router_can_correct_missing_fields(project, fake_api):
+def test_grok_can_correct_missing_fields(project, fake_api):
     requests, responses = fake_api
     complete = NEED.model_dump(exclude={"confirmed"})
     partial = {k: v for k, v in complete.items() if k != "assumptions"}
@@ -388,8 +425,8 @@ def test_router_can_correct_missing_fields(project, fake_api):
             _reply("Relisez le besoin."),
         ]
     )
-    respond(project, api_key="sk-or-test", model=FREE_MODEL, backend="openrouter")
-    assert "confirmed" not in requests[0]["input"][0]["content"]
+    respond(project, **CONFIG)
+    assert "confirmed" not in requests[0]["input"][1]["content"]
     error = json.loads(requests[1]["input"][-1]["output"])["erreur"]
     assert "$.need" in error and "assumptions" in error
     assert project.need == NEED and project.trace == ["analyser_besoin"]
@@ -437,7 +474,11 @@ def test_bounded_history_off_topic(project, fake_api):
     project.messages.append(Message(role="user", content="Quel temps fait-il ?"))
     responses.append(_reply("Je peux vous aider à concevoir un logiciel."))
     assert "logiciel" in respond(project, **CONFIG)
-    assert len(requests[0]["input"]) == 13
+    system, state, *recent = requests[0]["input"]
+    assert system["role"] == "system" and "Campus" in state["content"]
+    assert recent == [
+        {"role": m.role, "content": m.content} for m in project.messages[-12:]
+    ]
     assert "tour 0" not in json.dumps(requests)
     assert not project.trace
 
