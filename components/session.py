@@ -3,7 +3,9 @@
 import sqlite3
 
 import streamlit as st
+from pydantic import ValidationError
 
+from models.database_schema import Database
 from models.project import Project
 from services import workspace_service as store
 from services.account_service import Account, ConflictError, save_profile
@@ -71,7 +73,34 @@ def sign_out(target: str = "login") -> None:
 
 
 def current() -> Project | None:
-    return st.session_state.projects.get(st.session_state.active)
+    projects = st.session_state.projects
+    active = st.session_state.active
+    project = projects.get(active)
+    if project is None:
+        return None
+    # Streamlit recharge les classes Python après une modification du code,
+    # mais garde en session les instances des anciennes classes. Revalider
+    # leurs données sans sauvegarde, changement de révision ou nouvel appel IA.
+    if not isinstance(project, Project) or (
+        project.database is not None and not isinstance(project.database, Database)
+    ):
+        try:
+            project = Project.model_validate(project.model_dump())
+        except ValidationError:
+            st.error(
+                "Cette session contient un projet incompatible avec la nouvelle version. "
+                "Téléchargez votre copie avant de rouvrir le projet."
+            )
+            st.download_button(
+                "Télécharger ma copie",
+                export_project(project),
+                file_name="copie.devx.json",
+                mime="application/json",
+                on_click="ignore",
+            )
+            st.stop()
+        projects[active] = project
+    return project
 
 
 def recent() -> list[Project]:

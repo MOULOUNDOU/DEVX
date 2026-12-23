@@ -1,4 +1,4 @@
-"""Simuler le transport HTTP pour exercer les flux SSE de Grok et les outils réels."""
+"""Simuler le transport HTTP pour exercer les flux SSE de Groq et les outils réels."""
 
 import json
 from typing import TypedDict
@@ -23,7 +23,7 @@ class Config(TypedDict):
     model: str
 
 
-CONFIG: Config = {"api_key": "xai-secret-de-test", "model": DEFAULT_MODEL}
+CONFIG: Config = {"api_key": "gsk_secret-de-test", "model": DEFAULT_MODEL}
 IDEA = "Je souhaite gérer les étudiants."
 NEED = Need(
     entities=[Entity(name="etudiants", fields=["id", "nom"], parents=[])],
@@ -78,6 +78,22 @@ def _call(name: str, arguments: dict | str, suffix: str = "") -> str:
     )
 
 
+def _structured(payload: dict) -> httpx.Response:
+    return httpx.Response(
+        200,
+        json={
+            "status": "completed",
+            "output": [
+                {"type": "reasoning"},
+                {
+                    "type": "message",
+                    "content": [{"type": "output_text", "text": json.dumps(payload)}],
+                },
+            ],
+        },
+    )
+
+
 @pytest.fixture
 def project():
     return Project(
@@ -92,9 +108,9 @@ def fake_api(monkeypatch):
 
     def handler(req: httpx.Request) -> httpx.Response:
         assert req.method == "POST"
-        assert str(req.url) == "https://api.grok.com/v1/responses"
+        assert str(req.url) == "https://api.groq.com/openai/v1/responses"
         assert req.headers["Authorization"] == "Bearer " + CONFIG["api_key"]
-        assert json.loads(req.content)["model"] == "grok-4.7"
+        assert json.loads(req.content)["model"] == "openai/gpt-oss-20b"
         requests.append(json.loads(req.content))
         if not responses:
             return httpx.Response(500)
@@ -120,7 +136,8 @@ def fake_api(monkeypatch):
     return requests, responses
 
 
-def test_analysis_and_complete_generation(project, fake_api):
+@pytest.mark.parametrize("retry", [None, "schema", "coverage"])
+def test_analysis_and_complete_generation(project, fake_api, retry):
     config = Settings(key=CONFIG["api_key"])
     requests, responses = fake_api
     responses.extend(
@@ -145,7 +162,7 @@ def test_analysis_and_complete_generation(project, fake_api):
     assert chunks == ["Confirmez le besoin."]
     assert project.need == NEED and not project.sql
     first = requests[0]
-    assert first["store"] is False and first["stream"] is True
+    assert "store" not in first and first["stream"] is True
     assert first["parallel_tool_calls"] is False
     assert first["input"][0] == {
         "role": "system",
@@ -193,29 +210,32 @@ def test_analysis_and_complete_generation(project, fake_api):
             },
         ],
     }
-    responses.extend(
-        [
-            _call("generer_fonctionnalites", {"features": [feature]}),
-            _call("generer_cahier_charges", {}),
-            _call("creer_schema_bd", {"tables": [table]}),
-            _call("generer_sql", {}),
-            _call("verifier_resultats", {}),
-            _reply("Documents à relire."),
-        ]
-    )
-    assert (
-        respond(
-            project,
-            api_key=config.key,
-            model=config.model,
-            confirm=True,
+    responses.append(_structured({"features": [feature]}))
+    if retry == "schema":
+        responses.append(
+            httpx.Response(
+                400,
+                json={
+                    "error": {
+                        "code": "json_validate_failed",
+                        "message": CONFIG["api_key"],
+                    }
+                },
+            )
         )
-        == "Documents à relire."
+    elif retry == "coverage":
+        responses.append(_structured({"tables": [table | {"feature_ids": ["F02"]}]}))
+    responses.append(_structured({"tables": [table]}))
+    assert "cinq livrables" in respond(
+        project,
+        api_key=config.key,
+        model=config.model,
+        confirm=True,
     )
     assert project.trace == [
         "analyser_besoin",
-        "generer_fonctionnalites",
         "generer_cahier_charges",
+        "generer_fonctionnalites",
         "creer_schema_bd",
         "generer_sql",
         "verifier_resultats",
@@ -223,29 +243,50 @@ def test_analysis_and_complete_generation(project, fake_api):
     assert project.requirements and project.features and project.database
     assert "CREATE TABLE" in project.sql and "etudiants" in project.sql
     assert not project.report.errors and not project.report.missing
-    assert requests[2]["input"][0]["content"] == prompts.SYSTEM + prompts.GENERATION
+    assert requests[2]["input"][0]["content"] == prompts.SYSTEM + prompts.FEATURES
     assert len(requests[2]["input"]) == 2
     assert IDEA not in requests[2]["input"][1]["content"]
-    assert all(r["tool_choice"] == "required" for r in requests[2:-1])
-    assert "tools" not in requests[-1]
+    assert len(requests) == (5 if retry else 4)
+    assert all(
+        "tools" not in r and not r.get("stream") and "tool_choice" not in r
+        for r in requests[2:]
+    )
+    formats = [r["text"]["format"] for r in requests[2:]]
+    assert all(f["type"] == "json_schema" and f["strict"] for f in formats)
+    assert (
+        formats[0]["schema"]["$defs"]["Feature"]["properties"]["actor"]["enum"]
+        == NEED.actors
+    )
+    assert formats[-1]["schema"]["$defs"]["Table"]["properties"]["feature_ids"][
+        "items"
+    ]["enum"] == ["F01"]
+    assert (
+        "enum"
+        not in tool_registry.TOOLS[tool_registry.LIST]["parameters"]["$defs"][
+            "Feature"
+        ]["properties"]["actor"]
+    )
+    if retry:
+        assert formats[1] == formats[2]
+        assert len(requests[-1]["input"]) == len(requests[-2]["input"]) + 1
     assert config.key not in json.dumps(requests)
     assert config.key not in project.model_dump_json()
 
 
-def test_grok_settings(monkeypatch):
+def test_groq_settings(monkeypatch):
     monkeypatch.setenv("DEMO_MODE", "false")
-    monkeypatch.delenv("XAI_API_KEY", raising=False)
-    monkeypatch.setenv("XAI_MODEL", "")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setenv("GROQ_MODEL", "")
     assert not Settings.load().connected
-    monkeypatch.setenv("XAI_API_KEY", "xai-poste")
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_poste")
     config = Settings.load()
     assert (
-        config.connected and config.key == "xai-poste" and config.model == DEFAULT_MODEL
+        config.connected and config.key == "gsk_poste" and config.model == DEFAULT_MODEL
     )
     assert config.key not in repr(config)
-    monkeypatch.setenv("XAI_MODEL", "grok-4.7-latest")
-    assert Settings.load().model == "grok-4.7-latest"
-    assert Settings.load().key == "xai-poste"
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    assert Settings.load().model == "openai/gpt-oss-120b"
+    assert Settings.load().key == "gsk_poste"
     monkeypatch.setenv("DEMO_MODE", "true")
     assert not Settings.load().connected
 
@@ -266,25 +307,33 @@ def test_project_context_is_isolated(fake_api):
     "code",
     [401, 402, 429, 503, _sse({"type": "error", "code": "429", "message": "secret"})],
 )
-def test_grok_error_leaves_project_pending(fake_api, code):
+def test_groq_error_leaves_project_pending(fake_api, code):
     requests, responses = fake_api
     responses.append(code)
     p = process(new_project("Test", IDEA), Settings(key=CONFIG["api_key"]))
-    assert p.failure == ASSISTANT_UNAVAILABLE
+    if code == 429 or isinstance(code, str):
+        assert "limite de requêtes" in p.failure
+    else:
+        assert p.failure == ASSISTANT_UNAVAILABLE
     assert p.pending == "respond" and not p.trace and len(requests) == 1
 
 
-@pytest.mark.parametrize("key", ["sk-test", "xai-", "xai-bad key", "xai-bad\nkey"])
+@pytest.mark.parametrize(
+    "key", ["sk-test", "xai-test", "gsk_", "gsk_bad key", "gsk_bad\nkey"]
+)
 def test_wrong_key_rejected_before_network(project, fake_api, key):
     with pytest.raises(ProviderError, match="clé"):
         respond(project, api_key=key, model=DEFAULT_MODEL)
     assert not fake_api[0]
 
 
-def test_reject_other_model(monkeypatch, fake_api):
+@pytest.mark.parametrize(
+    "model", ["https://example.org", "other//model", "bad model", "openai/"]
+)
+def test_reject_invalid_model(monkeypatch, fake_api, model):
     monkeypatch.setenv("DEMO_MODE", "false")
-    monkeypatch.setenv("XAI_API_KEY", CONFIG["api_key"])
-    monkeypatch.setenv("XAI_MODEL", "other/model")
+    monkeypatch.setenv("GROQ_API_KEY", CONFIG["api_key"])
+    monkeypatch.setenv("GROQ_MODEL", model)
     result = process(new_project("Test", IDEA), Settings.load())
     assert result.failure == ASSISTANT_UNAVAILABLE and not fake_api[0]
 
@@ -295,10 +344,11 @@ def test_reject_other_model(monkeypatch, fake_api):
         (401, "Clé"),
         (402, "crédits"),
         (403, "accès"),
-        (404, "XAI_MODEL"),
+        (404, "GROQ_MODEL"),
+        (413, "volumineuse"),
         (429, "Quota"),
-        (httpx.ReadTimeout("xai-secret-de-test"), "délai"),
-        (httpx.ConnectError("xai-secret-de-test"), "connexion"),
+        (httpx.ReadTimeout("gsk_secret-de-test"), "délai"),
+        (httpx.ConnectError("gsk_secret-de-test"), "connexion"),
     ],
 )
 def test_no_provider_details_leaked(project, fake_api, code, message):
@@ -310,27 +360,19 @@ def test_no_provider_details_leaked(project, fake_api, code, message):
     assert len(requests) == 1
 
 
-def test_team_billing_error_is_distinct_from_permission_denied(project, fake_api):
-    fake_api[1].append(
-        httpx.Response(
-            403,
-            json={
-                "code": "PermissionDenied",
-                "error": f"Team {CONFIG['api_key']} has no available credits or monthly spending limit.",
-            },
-        )
-    )
-    with pytest.raises(ProviderError, match="Billing") as exc:
-        respond(project, **CONFIG)
-    assert str(exc.value) == provider.CREDITS
-    assert CONFIG["api_key"] not in str(exc.value)
-    assert "Billing" not in provider._error(403)
+def test_previous_provider_credentials_are_ignored(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_MODEL", raising=False)
+    monkeypatch.setenv("XAI_API_KEY", "xai-test")
+    monkeypatch.setenv("XAI_MODEL", "obsolete")
+    settings = Settings.load()
+    assert not settings.key and settings.model == DEFAULT_MODEL
 
 
 def test_reject_before_network(project, fake_api):
-    with pytest.raises(ProviderError, match="XAI_API_KEY"):
+    with pytest.raises(ProviderError, match="GROQ_API_KEY"):
         respond(project, api_key=" ", model=CONFIG["model"])
-    with pytest.raises(ProviderError, match="XAI_MODEL"):
+    with pytest.raises(ProviderError, match="GROQ_MODEL"):
         respond(project, api_key=CONFIG["api_key"], model="")
     with pytest.raises(ProviderError, match="confirmez"):
         respond(project, **CONFIG, confirm=True)
@@ -360,7 +402,7 @@ def test_exhausted_credits_in_stream(project, fake_api, event):
     assert len(requests) == 1 and not project.trace
 
 
-def test_grok_stream_only_displays_final_text(project, fake_api):
+def test_groq_stream_only_displays_final_text(project, fake_api):
     chunks = []
     fake_api[1].append(
         ": ping\r\n\r\n"
@@ -369,6 +411,22 @@ def test_grok_stream_only_displays_final_text(project, fake_api):
     )
     assert respond(project, **CONFIG, on_text=chunks.append) == "Précisez le besoin."
     assert chunks == ["Précisez le besoin."]
+
+
+@pytest.mark.parametrize("questions", [[], ["Qui saisit les inscriptions ?"]])
+def test_analysis_does_not_echo_json_in_chat(project, fake_api, questions):
+    need = NEED.model_dump(exclude={"confirmed"}) | {"questions": questions}
+    fake_api[1].extend(
+        [
+            _call("analyser_besoin", {"need": need, "suggestions": []}),
+            _reply("**Synthèse du besoin**\n```json\n" + json.dumps(need) + "\n```"),
+        ]
+    )
+    chunks = []
+    reply = respond(project, **CONFIG, on_text=chunks.append)
+    assert chunks == [reply] and "entities" not in reply
+    assert reply == questions[0] if questions else "confirmez" in reply
+    assert not project.need.confirmed
 
 
 def test_no_generation_without_reviewable_plan(project, fake_api):
@@ -414,7 +472,7 @@ def test_validate_tool_arguments_before_execution(project, arguments):
     assert not project.trace and not project.need.confirmed
 
 
-def test_grok_can_correct_missing_fields(project, fake_api):
+def test_groq_can_correct_missing_fields(project, fake_api):
     requests, responses = fake_api
     complete = NEED.model_dump(exclude={"confirmed"})
     partial = {k: v for k, v in complete.items() if k != "assumptions"}
@@ -436,15 +494,46 @@ def test_no_partial_mutation_if_provider_fails(project, fake_api):
     project.need = NEED.model_copy(update={"confirmed": True})
     project.sql = "ancien résultat"
     before = project.model_copy(deep=True)
-    fake_api[1].extend(
-        [
-            _call("generer_cahier_charges", {}),
-            _reply("Livrables complets !"),
-        ]
+    fake_api[1].append(
+        httpx.Response(
+            200,
+            json={
+                "status": "completed",
+                "output": [{"type": "function_call", "name": "generer_sql"}],
+            },
+        )
     )
     with pytest.raises(ProviderError, match="incomplète"):
         respond(project, **CONFIG, confirm=True)
     assert project == before
+
+
+@pytest.mark.parametrize("failure", ["schema", "coverage", "incomplete", "quota"])
+def test_failed_generation_is_bounded_and_preserves_pending_confirmation(
+    project, fake_api, failure
+):
+    project.need = NEED.model_copy(deep=True)
+    project.pending = "confirm"
+    before = project.model_copy(deep=True)
+    error = {
+        "schema": httpx.Response(
+            400,
+            json={
+                "error": {"code": "json_validate_failed", "message": CONFIG["api_key"]}
+            },
+        ),
+        "coverage": _structured({"features": []}),
+        "incomplete": httpx.Response(200, json={"status": "incomplete"}),
+        "quota": 429,
+    }[failure]
+    fake_api[1].extend([error, error])
+    result = process(project, Settings(key=CONFIG["api_key"]))
+    assert len(fake_api[0]) == (1 if failure in ("incomplete", "quota") else 2)
+    assert (
+        "limite de requêtes" if failure == "quota" else "fonctionnalités"
+    ) in result.failure
+    assert CONFIG["api_key"] not in result.failure
+    assert result.model_copy(update={"failure": ""}) == before
 
 
 def test_retry_and_revision(project, fake_api):

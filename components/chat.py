@@ -7,12 +7,14 @@ from pathlib import Path
 
 import streamlit as st
 
+from agent.voice import MAX_AUDIO_MB, VoiceError, transcribe
 from components.branding import devx_logo_path
 from components.chat_copy import copy_reply
 from components.layout import go, link, progress, safe_label
 from components.session import recent, user
 from components.ui import html
 from models.project import Message, Project
+from services.project_service import Settings
 from services.storage_service import export_project
 
 
@@ -201,11 +203,20 @@ def composer(
     mode: str = "",
     disabled: bool = False,
     welcome: bool = False,
+    voice: Settings | None = None,
 ) -> str | None:
+    can_record = voice is not None and voice.connected
+    error_key = "voice_error_" + key
+    if failure := st.session_state.pop(error_key, None):
+        draft, reason = failure
+        st.session_state[key] = draft
+        st.error(reason)
     with st.container(key="chat_box", gap=None):
-        text = st.chat_input(
+        submission = st.chat_input(
             placeholder,
             max_chars=6000,
+            accept_audio=can_record,
+            max_upload_size=MAX_AUDIO_MB,
             key=key,
             disabled=disabled,
             submit_mode="disable",
@@ -240,12 +251,32 @@ def composer(
                     st.caption("Ces détails seront ajoutés à votre prochain projet.")
             if mode:
                 html(f'<div class="talk-meta">{escape(mode)}</div>')
-    return text
+    if disabled or submission is None:
+        return None
+    if isinstance(submission, str):
+        return submission
+    if submission.audio is None:
+        return submission.text
+    if not voice or not voice.connected:
+        return None
+    try:
+        with st.spinner("Transcription du vocal…"):
+            transcript = transcribe(submission.audio.getvalue(), api_key=voice.key)
+        prompt = "\n".join(filter(None, (submission.text.strip(), transcript)))
+        if len(prompt) > 6000:
+            raise VoiceError(
+                "Le message dépasse 6 000 caractères. Raccourcissez le vocal ou le texte."
+            )
+        return prompt
+    except VoiceError as exc:
+        # Restaurer le texte au prochain rendu, sans renvoyer le vocal.
+        st.session_state[error_key] = (submission.text, str(exc))
+        st.rerun()
 
 
 def note(*, remote: bool) -> None:
     tip = (
-        "L’assistant envoie vos messages et le contexte du projet à un service externe. Évitez les données sensibles."
+        "Un service externe transcrit vos vocaux et traite vos messages et le contexte du projet. Évitez les données sensibles."
         if remote
         else "Téléchargez votre projet avant de quitter le mode invité."
         if not user().id

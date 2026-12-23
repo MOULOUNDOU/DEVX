@@ -1,6 +1,7 @@
-"""API Responses de Grok. Chaque tour est atomique."""
+"""API Responses de Groq. Chaque tour est atomique."""
 
 import json
+import re
 from collections.abc import Callable
 from time import monotonic
 from typing import Any
@@ -12,14 +13,14 @@ from agent.coverage import check_plan
 from config.ai import RESPONSES_URL, valid_key
 from models.project import Project
 
-MAX_REQUESTS = 9
+MAX_REQUESTS = 3  # Analyse, éventuelle correction et réponse.
 TURN_SECONDS = 150
 REQUEST_SECONDS = 45
 INVALID = "Réponse IA incomplète ou invalide. Vos données sont conservées. Réessayez."
+QUOTA = "Quota de requêtes Groq atteint. Réessayez plus tard."
 CREDITS = (
-    "Grok a bloqué les appels de votre équipe pour une raison de facturation. "
-    "Dans la console xAI, ouvrez Billing → API Credits et vérifiez le solde de crédits "
-    "et le plafond mensuel. Le mode local reste disponible."
+    "Vérifiez les crédits et les limites de votre compte dans la console Groq. "
+    "Le mode local reste disponible."
 )
 TIMEOUT = (
     "Le délai de réponse de l’IA est dépassé. Réessayez ou lancez la démonstration."
@@ -38,17 +39,21 @@ class ProjectError(ProviderError):
 def _error(code: object) -> str:
     code = str(code)
     if code in ("401", "invalid_api_key"):
-        return "Clé xAI refusée. Vérifiez XAI_API_KEY."
+        return "Clé Groq refusée. Vérifiez GROQ_API_KEY."
     if code in ("402", "credit_balance_exhausted", "insufficient_quota"):
         return CREDITS
     if code == "403":
-        return "Grok a refusé l’accès. Vérifiez les autorisations et crédits du compte xAI."
+        return (
+            "Groq a refusé l’accès. Vérifiez les autorisations du projet et du modèle."
+        )
+    if code == "413":
+        return "Requête trop volumineuse pour Groq. Réduisez le contexte du projet."
     if code in ("429", "rate_limit_exceeded"):
-        return "Quota de requêtes Grok atteint. Réessayez plus tard."
+        return QUOTA
     if code in ("400", "404", "422"):
-        return "Requête Grok refusée. Vérifiez XAI_MODEL et les modèles accessibles à votre compte."
+        return "Requête Groq refusée. Vérifiez GROQ_MODEL et les modèles accessibles à votre compte."
     if code in ("500", "502", "503", "504"):
-        return "Grok est temporairement indisponible. Réessayez plus tard."
+        return "Groq est temporairement indisponible. Réessayez plus tard."
     return INVALID
 
 
@@ -99,12 +104,6 @@ def _stream(
     with client.stream(
         "POST", RESPONSES_URL, json=params, timeout=min(REQUEST_SECONDS, remaining)
     ) as response:
-        if response.status_code == 403:
-            # xAI utilise aussi 403 pour la facturation. Ne jamais afficher le
-            # corps brut, qui peut inclure des identifiants ou la clé.
-            detail = next(response.iter_bytes(chunk_size=8192), b"").lower()
-            if b"available credits" in detail or b"monthly spending limit" in detail:
-                raise ProviderError(CREDITS)
         if not response.is_success:
             raise ProviderError(_error(response.status_code))
         # Un événement SSE se termine par une ligne vide. Seul le résultat final
@@ -137,30 +136,131 @@ def _stream(
     raise ProviderError(INVALID)
 
 
-def _turn(
+def _generate(client: httpx.Client, project: Project, model: str) -> str:
+    """Deux propositions structurées, puis validation et production locales."""
+    deadline = monotonic() + TURN_SECONDS
+    done: set[str] = set()
+
+    def run(name: str, arguments: str = "{}") -> None:
+        tool_registry.execute(project, name, arguments, confirm=True, done=done)
+
+    context = _context(project, True)
+    run(tool_registry.SPECIFY)
+    for name, instruction, label in (
+        (tool_registry.LIST, prompts.FEATURES, "les fonctionnalités"),
+        (tool_registry.MODEL, prompts.DATABASE, "le modèle de données"),
+    ):
+        messages = [
+            {"role": "system", "content": prompts.SYSTEM + instruction},
+            *context,
+        ]
+        if name == tool_registry.MODEL:
+            features = {f.id: f.name for f in project.features}
+            messages.append(
+                {
+                    "role": "user",
+                    "content": "Fonctionnalités validées\n"
+                    + json.dumps(features, ensure_ascii=False),
+                }
+            )
+        schema = tool_registry.generation_schema(project, name)
+        for attempt in range(2):
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise ProviderError(TIMEOUT)
+            response = client.post(
+                RESPONSES_URL,
+                headers={"Accept": "application/json"},
+                json={
+                    "model": model,
+                    "input": messages,
+                    "max_output_tokens": 8192,
+                    "text": {
+                        "format": {
+                            "type": "json_schema",
+                            "name": name,
+                            "strict": True,
+                            "schema": schema,
+                        }
+                    },
+                },
+                timeout=min(remaining, REQUEST_SECONDS),
+            )
+            if response.status_code == 400 and _schema_rejected(response):
+                if attempt:
+                    raise ProjectError(
+                        f"Le format reçu pour {label} est invalide. Votre besoin est conservé. Réessayez."
+                    )
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": "Corrige le format JSON. Respecte tous les champs obligatoires, "
+                        "les types, les références table.colonne et les valeurs autorisées.",
+                    }
+                )
+                continue
+            if not response.is_success:
+                raise ProviderError(_error(response.status_code))
+            data = response.json()
+            if data.get("status") != "completed":
+                raise ProjectError(
+                    f"La génération a été interrompue pour {label}. Le besoin est conservé. Réessayez."
+                )
+            outputs = [item for item in data["output"] if item["type"] != "reasoning"]
+            if len(outputs) != 1 or outputs[0]["type"] != "message":
+                raise ProviderError(INVALID)
+            parts = outputs[0]["content"]
+            if len(parts) != 1 or parts[0]["type"] != "output_text":
+                raise ProviderError(INVALID)
+            try:
+                run(name, parts[0]["text"])
+                break
+            except ValueError as exc:
+                if attempt:
+                    raise ProjectError(
+                        f"Impossible de valider {label} par rapport au besoin confirmé. "
+                        "Réessayez ou annulez la demande pour préciser le besoin."
+                    ) from None
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": "Reprends la proposition complète en corrigeant ce problème de validation. "
+                        + str(exc)[:400],
+                    }
+                )
+    run(tool_registry.SQL)
+    run(tool_registry.CHECK)
+    return "Les cinq livrables sont prêts. Vérifiez les fonctionnalités, les tables et les relations avant l’export."
+
+
+def _schema_rejected(response: httpx.Response) -> bool:
+    """Groq peut rejeter le JSON généré avant de livrer la réponse."""
+    try:
+        return response.json()["error"]["code"] == "json_validate_failed"
+    except (ValueError, LookupError, TypeError):
+        return False
+
+
+def _discuss(
     client: httpx.Client,
     project: Project,
     model: str,
-    confirm: bool,
     on_text: TextCallback | None,
 ) -> str:
-    instructions = prompts.SYSTEM + (
-        prompts.GENERATION if confirm else prompts.DISCUSSION
-    )
-    history = [{"role": "system", "content": instructions}, *_context(project, confirm)]
+    instructions = prompts.SYSTEM + prompts.DISCUSSION
+    history = [{"role": "system", "content": instructions}, *_context(project, False)]
     deadline = monotonic() + TURN_SECONDS
     done: set[str] = set()
     seen: set[str] = set()
     retry = False
     for _ in range(MAX_REQUESTS):
-        tools = tool_registry.available(confirm, done)
-        required = bool(tools) and (confirm or retry)
+        tools = tool_registry.available(False, done)
+        required = bool(tools) and retry
         params = {
             "model": model,
             "stream": True,
             "input": history,
-            "store": False,
-            "max_output_tokens": 8192 if confirm else 4096,
+            "max_output_tokens": 4096,
         }
         if tools:
             params.update(
@@ -168,7 +268,12 @@ def _turn(
                 tool_choice="required" if required else "auto",
                 parallel_tool_calls=False,
             )
-        items = _stream(client, params, deadline, None if required else on_text)
+        analyzed = tool_registry.ANALYZE in done
+        # Contrôler la réponse qui suit l'analyse avant d'afficher un éventuel
+        # écho des arguments JSON. Les autres réponses restent progressives.
+        items = _stream(
+            client, params, deadline, None if required or analyzed else on_text
+        )
         if any(
             item["type"] not in {"function_call", "message", "reasoning"}
             for item in items
@@ -185,6 +290,19 @@ def _turn(
             ).strip()
             if required or not text or len(text) > 32_000:
                 raise ProviderError(INVALID)
+            if analyzed:
+                if re.search(r'```json|\{\s*"', text, re.IGNORECASE):
+                    need = project.need
+                    if need.contradictions:
+                        text = (
+                            f"Pouvez-vous clarifier ce point ? {need.contradictions[0]}"
+                        )
+                    elif need.questions:
+                        text = need.questions[0]
+                    else:
+                        text = "Relisez la synthèse, puis confirmez le besoin ou indiquez vos corrections."
+                if on_text:
+                    on_text(text)
             return text
         if len(calls) != 1:
             raise ProviderError(INVALID)
@@ -200,7 +318,7 @@ def _turn(
         seen.add(call_id)
         try:
             output = tool_registry.execute(
-                project, name, call["arguments"], confirm=confirm, done=done
+                project, name, call["arguments"], confirm=False, done=done
             )
             retry = False
         except ValueError as exc:
@@ -231,18 +349,15 @@ def respond(
     """Le contrôleur conserve les messages et autorise explicitement la génération."""
     api_key, model = api_key.strip(), model.strip()
     if not api_key:
-        raise ProviderError("Clé manquante. Renseignez XAI_API_KEY.")
+        raise ProviderError("Clé manquante. Renseignez GROQ_API_KEY.")
     if not valid_key(api_key):
         raise ProviderError(
-            "Vérifiez la clé xAI. Elle doit commencer par xai- et ne contenir aucun espace."
+            "Vérifiez la clé Groq. Elle doit commencer par gsk_ et ne contenir aucun espace."
         )
-    if (
-        not model.startswith("grok-")
-        or len(model) <= 5
-        or "/" in model
-        or any(c.isspace() for c in model)
+    if not re.fullmatch(
+        r"(?:[a-zA-Z0-9][a-zA-Z0-9_.-]*/)?[a-zA-Z0-9][a-zA-Z0-9_.-]*", model
     ):
-        raise ProviderError("Renseignez un modèle Grok valide dans XAI_MODEL.")
+        raise ProviderError("Renseignez un modèle Groq valide dans GROQ_MODEL.")
     if confirm and not (project.need.confirmed and project.need.ready):
         raise ProjectError("Clarifiez et confirmez le besoin avant la génération.")
     if confirm:
@@ -266,7 +381,11 @@ def respond(
             },
             follow_redirects=False,
         ) as client:
-            text = _turn(client, draft, model, confirm, on_text)
+            text = (
+                _generate(client, draft, model)
+                if confirm
+                else _discuss(client, draft, model, on_text)
+            )
         if confirm and (
             not all((draft.requirements, draft.features, draft.database, draft.sql))
             or draft.report.errors
@@ -279,7 +398,7 @@ def respond(
         raise ProviderError(TIMEOUT) from None
     except httpx.TransportError:
         raise ProviderError(
-            "Grok est inaccessible. Vérifiez votre connexion puis réessayez."
+            "Groq est inaccessible. Vérifiez votre connexion puis réessayez."
         ) from None
     except (
         httpx.HTTPError,

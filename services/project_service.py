@@ -29,8 +29,8 @@ class Settings:
     @classmethod
     def load(cls):
         return cls(
-            key=os.getenv("XAI_API_KEY", "").strip(),
-            model=os.getenv("XAI_MODEL", "").strip() or DEFAULT_MODEL,
+            key=os.getenv("GROQ_API_KEY", "").strip(),
+            model=os.getenv("GROQ_MODEL", "").strip() or DEFAULT_MODEL,
             offline=os.getenv("DEMO_MODE", "false").strip().lower()
             not in ("0", "no", "false", "off"),
         )
@@ -115,7 +115,14 @@ def process(
             except provider.ProviderError as exc:
                 # Les diagnostics du fournisseur restent sur le serveur.
                 logging.getLogger(__name__).warning("Assistant indisponible · %s", exc)
-                p.failure = ASSISTANT_UNAVAILABLE
+                if str(exc) == provider.QUOTA:
+                    p.failure = "La limite de requêtes est atteinte. Votre projet est conservé. Réessayez plus tard."
+                elif str(exc) == provider.INVALID:
+                    p.failure = "La réponse reçue est incomplète ou invalide. Votre projet est conservé. Réessayez."
+                elif str(exc) == provider.TIMEOUT:
+                    p.failure = "Le délai de réponse est dépassé. Votre projet est conservé. Réessayez."
+                else:
+                    p.failure = ASSISTANT_UNAVAILABLE
                 return p
         if confirm:
             draft.report = verifier_resultats(draft)

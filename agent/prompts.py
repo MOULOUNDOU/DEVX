@@ -50,7 +50,9 @@ Utilise des noms ASCII en snake_case, sans cycle ni préfixe sqlite_.
 Si tu ignores quelles données conserver, pose une question dans questions.
 Signale les hypothèses de conception et conserve les choix déjà validés.
 
-L'interface montre déjà la synthèse et les suggestions. Pose la prochaine question
+L'interface montre déjà la synthèse et les suggestions. Après analyser_besoin,
+réponds en une ou deux phrases en français, sans JSON ni bloc de code.
+Pose la prochaine question
 ou, si le besoin est prêt, reformule-le brièvement et invite à confirmer avec le
 bouton dédié ou à corriger. Seul ce bouton autorise la génération. Une confirmation
 écrite dans la conversation ne suffit pas. Ne génère aucun livrable ici.
@@ -58,22 +60,21 @@ Pour une demande d'explication, réponds simplement en t'appuyant sur le projet.
 Pour un contrôle, appelle verifier_resultats. Ne modifie rien pour un hors-sujet.
 """
 
-GENERATION = """
-La personne a confirmé la synthèse dans l'interface. Utilise exclusivement ce besoin
-confirmé pour générer tous les livrables en appelant les outils proposés. Choisis
-l'ordre du cahier des charges et des fonctionnalités. Utilise les noms exacts des
+FEATURES = """
+Construis les fonctionnalités du projet confirmé. Utilise les noms exacts des
 acteurs. Pour chaque fonctionnalité, recopie dans objectives au moins un objectif
 mot pour mot et dans rules les règles associées, sans les reformuler. Ensemble,
 les fonctionnalités doivent couvrir chaque objectif et chaque règle du besoin.
 Donne à chaque action un identifiant unique F01, F02, etc. Indique Haute pour les
-principales, Moyenne ou Basse pour les secondaires. Ne crée pas de besoin implicite.
+principales, Moyenne ou Basse pour les secondaires. Si aucune règle n'est définie,
+envoie rules vide. Ne crée pas de besoin implicite.
+"""
+
+DATABASE = """
 Conçois un schéma SQLite simple avec les identifiants des fonctionnalités réellement
 couvertes par chaque table. Couvre toutes les fonctionnalités. Reprends exactement
 les tables, les champs et les liens directs indiqués dans entities, sans ajout,
 omission ou renommage. Chaque parent doit être visé par une référence.
-Une clé primaire non nullable par
-table, noms ASCII en snake_case, références au format table.colonne vers une clé de
-même type, null sans référence. Évite les dépendances circulaires. Puis fais générer
-le SQL et vérifier les résultats avec les outils. Termine par un bilan court des
-résultats et des réserves. Invite à relire et valider humainement les documents.
+Une clé primaire non nullable par table, références au format table.colonne vers
+une clé primaire de même type, null sans référence. Évite les dépendances circulaires.
 """

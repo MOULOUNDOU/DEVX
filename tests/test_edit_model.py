@@ -1,14 +1,47 @@
 """Parcours de relecture humaine, d'édition et de refus d'un script obsolète."""
 
+import sys
+from importlib import import_module
 from pathlib import Path
+from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
 
+from models.project import Project
 from services.project_service import update_feature
 from tests.test_demo import complete, start
 from tools.sql_generator import generer_sql
 
 APP = Path(__file__).resolve().parents[1] / "streamlit_app.py"
+
+
+def test_rechargement_du_code_conserve_le_modele_et_les_telechargements():
+    p = start()
+    complete(p)
+    p.reviewed = ["features"]
+    # Deux chargements du même code donnent des classes Pydantic distinctes.
+    with patch.dict(sys.modules):
+        for name in ("models", "models.database_schema", "models.project"):
+            sys.modules.pop(name, None)
+        previous = import_module("models.project").Project.model_validate(
+            p.model_dump()
+        )
+    assert not isinstance(previous, Project)
+    app = AppTest.from_file(str(APP), default_timeout=30).run()
+    app.button("guest").click().run()
+    app.session_state["projects"] = {p.id: previous}
+    app.session_state["active"] = p.id
+    app.session_state["revisions"] = {p.id: 16}
+    app.switch_page("app_pages/data_model.py").run()
+    assert not app.exception and not app.error
+    assert not app.download_button("download_mcd").disabled
+    restored = app.session_state["projects"][p.id]
+    assert isinstance(restored, Project) and restored == p
+    assert app.session_state["revisions"] == {p.id: 16}
+    app.switch_page("app_pages/sql_generator.py").run()
+    assert not app.exception and not app.warning
+    assert not app.download_button("download_bundle").disabled
+    assert app.code[0].value.strip() == p.sql.strip()
 
 
 def test_modifier_une_table_met_a_jour_les_references_et_le_script():

@@ -30,15 +30,15 @@ def profile(email=EMAIL):
     return accounts.Account(first="Awa", last="Ndiaye", email=email, school="ISI")
 
 
-def test_guest_cannot_use_grok_key(monkeypatch):
+def test_guest_cannot_use_groq_key(monkeypatch):
     monkeypatch.setenv("DEMO_MODE", "false")
-    monkeypatch.setenv("XAI_API_KEY", "xai-poste")
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_poste")
     app = client()
     app.button("guest").click().run()
     app.switch_page("app_pages/settings.py").run()
     assert not app.exception
     assert not any(b.key == "test_grok" for b in app.button)
-    assert not any(t.key == "xai_token" for t in app.text_input)
+    assert not any(t.key == "groq_token" for t in app.text_input)
     app.button("nav_create").click().run()
     assert not app.exception and not any(b.key == "create_local" for b in app.button)
 
@@ -54,8 +54,8 @@ def test_server_key_is_used_without_user_configuration(monkeypatch):
         return "Test terminé"
 
     monkeypatch.setenv("DEMO_MODE", "false")
-    monkeypatch.setenv("XAI_API_KEY", "xai-test")
-    monkeypatch.setenv("XAI_MODEL", "grok-4.7")
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_test")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-20b")
     monkeypatch.setattr(provider, "respond", analyze)
     accounts.register(profile(), PASSWORD)
     app = client()
@@ -70,15 +70,15 @@ def test_server_key_is_used_without_user_configuration(monkeypatch):
     assert not calls
     app.button("nav_create").click().run()
     assert any("service externe" in c.value for c in app.caption)
-    assert all("Grok" not in c.value for c in app.caption)
+    assert all("Groq" not in c.value for c in app.caption)
     app.button("example_2").click().run()
     app.button("create_project").click().run()
-    assert not app.exception and calls == [("grok-4.7", "xai-test")]
+    assert not app.exception and calls == [("openai/gpt-oss-20b", "gsk_test")]
     assert not any(e.label == "Outils appelés" for e in app.expander)
     p = app.session_state["projects"][app.session_state["active"]]
-    assert "xai-test" not in p.model_dump_json()
+    assert "gsk_test" not in p.model_dump_json()
     app.button("logout").click().run()
-    assert "_xai_key" not in app.session_state
+    assert "_groq_key" not in app.session_state
 
 
 @pytest.mark.parametrize("direct", [True, False])
@@ -92,7 +92,7 @@ def test_local_choice_and_recovery_with_ai_configured(monkeypatch, direct):
         raise provider.ProviderError(provider.CREDITS)
 
     monkeypatch.setenv("DEMO_MODE", "false")
-    monkeypatch.setenv("XAI_API_KEY", "xai-test")
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_test")
     monkeypatch.setattr(provider, "respond", exhausted)
     accounts.register(profile(), PASSWORD)
     app = client()
@@ -124,11 +124,11 @@ def test_local_choice_and_recovery_with_ai_configured(monkeypatch, direct):
 def test_previous_provider_diagnostic_is_not_displayed():
     account, _ = accounts.register(profile(), PASSWORD)
     project = new_project("Stock", "Organiser les articles")
-    project.failure = "Grok indisponible. Vérifiez XAI_API_KEY."
+    project.failure = "Groq indisponible. Vérifiez GROQ_API_KEY."
     store.store_project(account, project, 0)
     restored = store.load_projects(account)[0][project.id]
     assert restored.pending and restored.failure
-    assert "Grok" not in restored.failure and "XAI_API_KEY" not in restored.failure
+    assert "Groq" not in restored.failure and "GROQ_API_KEY" not in restored.failure
     assert restored.messages == project.messages
 
 

@@ -188,11 +188,14 @@ body:has(button[aria-label="Expand sidebar"]) .st-key-chat_header {padding-left:
 .st-key-chat_box .stChatInput button:disabled {background:#e8eef6;color:#516582;opacity:1}
 .st-key-chat_box .stChatInput button:hover:enabled {background:#103d79}
 .st-key-chat_tools {
-  position:absolute;left:15px;bottom:12px;width:calc(100% - 90px) !important;
+  position:absolute;left:15px;bottom:12px;width:fit-content !important;
   min-height:40px;
   gap:14px !important;
 }
-.st-key-chat_box:has(.stChatInputInstructions:not(:empty)) .st-key-chat_tools {width:calc(100% - 162px) !important}
+/* Le micro remplace la zone de texte par la forme d’onde pendant l’enregistrement. */
+.st-key-chat_box:not(:has(.stChatInput textarea)) .st-key-chat_tools {display:none}
+.st-key-chat_box .stChatInput button:first-of-type:not(:last-of-type) {background:#edf3fb;color:#164f99}
+.st-key-chat_box .stChatInput button:first-of-type:not(:last-of-type):hover:enabled {background:#dce9fa;color:var(--ink)}
 .talk-meta {font-size:13px;color:#385a7d;display:flex;align-items:center;justify-content:space-between;gap:10px}
 .st-key-chat_context button {border-radius:19px;min-height:36px;padding:4px 10px;border:1px solid #dfe6ef;color:#2c4766}
 .st-key-chat_context button p {font-size:13px}
@@ -219,7 +222,7 @@ body:has(button[aria-label="Expand sidebar"]) .st-key-chat_header {padding-left:
   .st-key-chat_suggestions,.st-key-chat_suggest_local,.st-key-skip_rules {padding-left:0}
   .st-key-chat_box {border-radius:22px}
   .st-key-chat_box .stChatInput > div {padding:10px 12px 10px 15px}
-  .st-key-chat_tools {left:12px;bottom:10px;width:calc(100% - 80px) !important;gap:10px !important}
+  .st-key-chat_tools {left:12px;bottom:10px;gap:10px !important}
   .talk-meta {font-size:12px}
   .st-key-chat_welcome {padding-block:clamp(20px,calc(34dvh - 162px),108px) 24px;gap:16px !important}
   .talk-intro {margin-bottom:6px}
@@ -237,7 +240,6 @@ body:has(button[aria-label="Expand sidebar"]) .st-key-chat_header {padding-left:
   .st-key-chat_outputs button p {display:none}
   .st-key-chat_outputs button {min-height:40px;border-radius:22px}
   .st-key-chat_welcome .talk-meta {display:none}
-  .st-key-chat_welcome .st-key-chat_tools {width:fit-content !important}
 }
 @media(max-width:365px) {
   .st-key-chat_welcome {padding-top:12px;gap:12px !important}

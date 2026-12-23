@@ -1,6 +1,7 @@
 """Contrats des outils, droits par étape et exécution Python sans évaluation de code."""
 
 import json
+from copy import deepcopy
 from typing import Any
 
 from jsonschema import Draft202012Validator
@@ -30,7 +31,7 @@ class Empty(BaseModel):
 
 
 def _strict_schema(model: type[BaseModel]) -> dict[str, Any]:
-    """Dériver le sous-ensemble JSON Schema de Grok sans exposer les validations humaines."""
+    """Dériver le sous-ensemble JSON Schema de Groq sans exposer les validations humaines."""
 
     def visit(node: dict) -> None:
         for key in ("title", "default", "maxLength", "minLength"):
@@ -106,6 +107,30 @@ def available(confirm: bool, done: set[str]) -> list[dict[str, Any]]:
     ]
 
 
+def generation_schema(project: Project, name: str) -> dict[str, Any]:
+    """Limiter les choix de Groq au projet courant sans modifier le registre partagé."""
+    schema = deepcopy(TOOLS[name]["parameters"])
+    if name == LIST:
+        fields = schema["$defs"]["Feature"]["properties"]
+        fields["actor"]["enum"] = list(dict.fromkeys(project.need.actors))
+        fields["objectives"]["items"]["enum"] = list(
+            dict.fromkeys(project.need.objectives)
+        )
+        if project.need.rules:
+            fields["rules"]["items"]["enum"] = list(dict.fromkeys(project.need.rules))
+        else:
+            fields["rules"]["maxItems"] = 0
+    elif name == MODEL:
+        fields = schema["$defs"]["Table"]["properties"]
+        fields["name"]["enum"] = [e.name for e in project.need.entities]
+        fields["feature_ids"]["items"]["enum"] = [f.id for f in project.features]
+    else:
+        raise ValueError(
+            "Seuls les fonctionnalités et le modèle nécessitent une proposition."
+        )
+    return schema
+
+
 def _unique_fields(pairs: list[tuple[str, Any]]) -> dict:
     obj = dict(pairs)
     if len(obj) != len(pairs):
@@ -151,7 +176,13 @@ def execute(
         project.suggestions = [
             s.strip()[:300] for s in analysis.suggestions if s.strip()
         ]
-        result = {"besoin": project.need.model_dump(), "prêt": project.need.ready}
+        # Les arguments de l'appel contiennent déjà le besoin. Ne pas inviter
+        # le modèle à recopier tout le schéma dans la réponse à l'utilisateur.
+        result = {
+            "prêt": project.need.ready,
+            "questions": project.need.questions,
+            "contradictions": project.need.contradictions,
+        }
     elif name == SPECIFY:
         project.requirements = generer_cahier_charges(project.need)
         result = {"sections": list(project.requirements)}

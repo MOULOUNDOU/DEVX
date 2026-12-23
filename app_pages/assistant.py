@@ -26,6 +26,7 @@ if not p:
             key="idea_chat",
             placeholder="Décrivez votre idée d’application…",
             welcome=True,
+            voice=config,
         )
         if prompt and prompt.strip():
             try:
@@ -216,6 +217,7 @@ with st.container(key="chat_room", gap=None):
                 placeholder=placeholder,
                 mode=mode,
                 disabled=bool(p.pending),
+                voice=config if remote else None,
             )
         note(remote=remote)
         if choice or prompt:
